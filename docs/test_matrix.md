@@ -62,6 +62,46 @@ Dijalankan oleh `server-ci.yml` melalui `npm test`. Database dan JWT di-mock, se
 
 Belum tercakup: pengujian integrasi endpoint ke database PostgreSQL sungguhan (rencana Sprint 2).
 
+## E. Mobile - CRUD Transaksi (`LedgerViewModelTest`, 11 test)
+
+Menguji logika CRUD transaksi di sisi klien (data masih tersimpan di memori ViewModel).
+
+| Skenario | Jenis | Status |
+|---|---|---|
+| Pengeluaran disimpan bernilai negatif dan tampil paling atas | P | Diotomasi |
+| Pemasukan disimpan bernilai positif | P | Diotomasi |
+| Judul kosong memakai label kategori | B | Diotomasi |
+| Transaksi baru mendapat ID unik | P | Diotomasi |
+| Update hanya mengubah transaksi yang dituju | P | Diotomasi |
+| Update mempertahankan tag jika kategori tidak berubah | B | Diotomasi |
+| Update dapat mengubah pengeluaran menjadi pemasukan | P | Diotomasi |
+| Update dengan ID tidak dikenal tidak mengubah apa pun | N | Diotomasi |
+| Hapus hanya menghapus transaksi yang dituju | P | Diotomasi |
+| Hapus dengan ID tidak dikenal tidak mengubah apa pun | N | Diotomasi |
+| Konversi ke draft menjaga nominal positif dan arah transaksi | B | Diotomasi |
+
+Belum tercakup: pencarian kata kunci dan filter kategori pada layar transaksi.
+
+## F. Backend - CRUD (rencana)
+
+Endpoint CRUD backend belum ada di `main`. Skenario berikut adalah **usulan** dan disesuaikan dengan kontrak API dari Mhs 2 (`docs/api_specifications.md`) setelah endpoint tersedia.
+
+| ID | Skenario | Respons diharapkan | Jenis | Status |
+|---|---|---|---|---|
+| F01 | Buat data dengan field valid | 201 dan data tersimpan | P | Belum diotomasi |
+| F02 | Buat data dengan field wajib kosong | 400 | N | Belum diotomasi |
+| F03 | Buat data tanpa token | 401 | N | Belum diotomasi |
+| F04 | Daftar data dengan `page` dan `limit` | 200 dengan metadata `totalRows`, `totalPages`, `currentPage` | P | Belum diotomasi |
+| F05 | Pencarian `search` (tidak membedakan huruf besar/kecil) | hanya data yang cocok | P | Belum diotomasi |
+| F06 | Filter `category` | hanya data kategori tersebut | P | Belum diotomasi |
+| F07 | `page` melebihi total halaman | 200 dengan daftar kosong | B | Belum diotomasi |
+| F08 | Ubah data milik sendiri | 200 | P | Belum diotomasi |
+| F09 | Ubah data dengan ID tidak ada | 404 | N | Belum diotomasi |
+| F10 | Hapus data | 200 atau 204, data hilang dari daftar | P | Belum diotomasi |
+| F11 | Unggah gambar valid (JPEG/PNG/WebP, maksimal 2 MB) | 201 dengan URL publik | P | Belum diotomasi |
+| F12 | Unggah gambar lebih dari 2 MB | 400 atau 413 | B | Belum diotomasi |
+| F13 | Unggah berkas bertipe tidak diizinkan | 400 | N | Belum diotomasi |
+
 ## Ringkasan
 
 | Area | Test otomatis |
@@ -69,10 +109,12 @@ Belum tercakup: pengujian integrasi endpoint ke database PostgreSQL sungguhan (r
 | A. AuthValidator | 13 |
 | B. AuthViewModel | 13 |
 | C. AuthInterceptor | 4 |
+| E. LedgerViewModel (CRUD transaksi) | 11 |
 | Bawaan (`ExampleUnitTest`) | 1 |
-| **Total mobile (`testDebugUnitTest`)** | **31** |
-| D. Backend (Jest) | 27 |
-| **Total keseluruhan** | **58** |
+| **Total mobile (`testDebugUnitTest`)** | **42** |
+| D. Backend auth (Jest) | 27 |
+| **Total keseluruhan** | **69** |
+| F. Backend CRUD | 0 dari 13 skenario (menunggu endpoint) |
 
 ## Code Coverage
 

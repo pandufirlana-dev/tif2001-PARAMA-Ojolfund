@@ -1,19 +1,80 @@
 name: CD
 
+# Berjalan hanya saat tag rilis (contoh: v1.0.0) dibuat.
+# Job 1 membangun APK debug dan melampirkannya pada GitHub Release.
+# Job 2 (deploy backend + health check) nonaktif sampai variabel repository
+# ENABLE_BACKEND_DEPLOY bernilai 'true' (Settings > Secrets and variables > Actions > Variables).
+
 on:
   push:
     tags:
       - "v*.*.*"
 
-jobs:
-  deploy:
-    runs-on: ubuntu-latest
+permissions:
+  contents: write
+  issues: write
 
+jobs:
+  release-apk:
+    name: Build APK & GitHub Release
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
     steps:
-      - name: Checkout repository
+      - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Deployment
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'gradle'
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Build debug APK
+        run: ./gradlew assembleDebug
+
+      - name: Create GitHub Release with APK
+        uses: softprops/action-gh-release@v2
+        with:
+          files: mobile/app/build/outputs/apk/debug/app-debug.apk
+          generate_release_notes: true
+
+  deploy-backend:
+    name: Deploy Backend & Health Check
+    needs: release-apk
+    if: ${{ vars.ENABLE_BACKEND_DEPLOY == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Render deploy hook
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
+
+      - name: Verify GET /health after deploy
+        env:
+          BACKEND_HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL }}
         run: |
-          echo "CD berjalan dengan baik"
-          echo "Proses deployment siap dijalankan"
+          for i in $(seq 1 10); do
+            if curl -fsS "$BACKEND_HEALTH_URL" | grep -q '"status":"ok"'; then
+              echo "Health check OK"
+              exit 0
+            fi
+            echo "Percobaan $i gagal, menunggu server aktif (cold start)..."
+            sleep 15
+          done
+          echo "Health check gagal setelah 10 percobaan"
+          exit 1
+
+      - name: Open incident issue on failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "[DEVOPS] Deploy ${GITHUB_REF_NAME} gagal health check" \
+            --body "Deploy tag ${GITHUB_REF_NAME} gagal. Lakukan rollback: deploy ulang komit rilis sebelumnya pada dashboard hosting. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"

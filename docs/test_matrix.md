@@ -114,6 +114,7 @@ Endpoint CRUD backend belum ada di `main`. Skenario berikut adalah **usulan** da
 | **Total mobile (`testDebugUnitTest`)** | **42** |
 | D. Backend auth (Jest) | 27 |
 | **Total keseluruhan** | **69** |
+| Catatan riwayat | Total 58 tes pada penutupan Sprint 1 (PR #44: 31 mobile + 27 backend); 11 tes `LedgerViewModelTest` ditambahkan pada PR #52 sehingga total 69 |
 | F. Backend CRUD | 0 dari 13 skenario (menunggu endpoint) |
 
 ## Code Coverage

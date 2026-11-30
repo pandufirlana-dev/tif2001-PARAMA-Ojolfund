@@ -8,8 +8,9 @@ Dokumen ini menjelaskan pipeline otomasi GitHub Actions pada repositori ini.
 |---|---|---|---|---|
 | Android Mobile CI | `.github/workflows/mobile-ci.yml` | `pull_request` ke `main`, `workflow_dispatch` | `Lint & Unit Test Kotlin` | JDK 17, `./gradlew lintDebug`, `./gradlew testDebugUnitTest`, `./gradlew assembleDebug`, unggah laporan dan APK |
 | Server CI | `.github/workflows/server-ci.yml` | `pull_request` ke `main`, `workflow_dispatch` | `Lint & Test Server` | Node.js 22, `npm ci`, `npm run lint`, `npm test --if-present` |
-| CI (placeholder) | `.github/workflows/ci.yml` | `push` dan `pull_request` ke `main` | `check` | Hanya `echo`; bukan pemeriksaan kualitas |
-| CD (placeholder) | `.github/workflows/cd.yml` | tag `v*.*.*` | `deploy` | Hanya `echo`; belum ada deployment nyata |
+| CD | `.github/workflows/cd.yml` | tag `v*.*.*` | `Build APK & GitHub Release`; `Deploy Backend & Health Check` (nonaktif sampai variabel `ENABLE_BACKEND_DEPLOY` = `true`) | Build APK debug lalu lampirkan pada GitHub Release; deploy lewat `RENDER_DEPLOY_HOOK`, verifikasi `GET /health` (maks. 10 percobaan), dan buka issue bila gagal (rollback manual: deploy ulang komit sebelumnya) |
+
+Catatan: berkas `ci.yml` (kerangka `echo` yang tersisa dari template awal) sudah dihapus karena bukan pemeriksaan mutu. Status check wajib hanya `Lint & Unit Test Kotlin` dan `Lint & Test Server`.
 
 ## Alur pada Pull Request
 

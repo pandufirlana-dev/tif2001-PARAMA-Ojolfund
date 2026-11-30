@@ -24,7 +24,13 @@ class AppContainer(context: Context) {
     val themeStore: ThemeStore = DataStoreThemeStore(context)
 
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .addInterceptor(AuthInterceptor { runBlocking { tokenStore.getToken() } })
+        .addInterceptor(
+            AuthInterceptor(
+                tokenProvider = { runBlocking { tokenStore.getToken() } },
+                // Token kedaluwarsa (401 pada request bertoken): hapus sesi agar tidak dipakai lagi.
+                onSessionExpired = { runBlocking { tokenStore.clear() } }
+            )
+        )
         .apply {
             if (BuildConfig.DEBUG) {
                 // Level BASIC: hanya method, URL, dan status. Header/body (token, password) tidak dicatat.
@@ -47,6 +53,8 @@ class AppContainer(context: Context) {
     val authRepository: AuthRepository = AuthRepository(authApi, tokenStore)
 
     private companion object {
-        const val TIMEOUT_SECONDS = 15L
+        // Server gratis di Render tidur setelah 15 menit tanpa trafik dan butuh sekitar 1 menit untuk bangun,
+        // jadi batas waktu 15 detik akan menggagalkan request pertama setelah server tidur.
+        const val TIMEOUT_SECONDS = 60L
     }
 }

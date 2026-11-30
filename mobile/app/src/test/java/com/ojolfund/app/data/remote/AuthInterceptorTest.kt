@@ -45,7 +45,35 @@ class AuthInterceptorTest {
         assertEquals("Bearer manual", sent.header("Authorization"))
     }
 
-    private fun interceptWith(token: String?, request: Request): Request {
+    @Test
+    fun callsSessionExpiredWhenTokenRequestGets401() {
+        var expired = 0
+
+        interceptWith(token = "abc", request = Request.Builder().url(url).build(), code = 401) { expired++ }
+
+        assertEquals(1, expired)
+    }
+
+    @Test
+    fun ignores401OnLoginRequest() {
+        var expired = 0
+        val login = Request.Builder().url("http://localhost/api/v1/auth/login").build()
+
+        interceptWith(token = "stale", request = login, code = 401) { expired++ }
+
+        assertEquals(0, expired)
+    }
+
+    @Test
+    fun doesNotCallSessionExpiredOnSuccess() {
+        var expired = 0
+
+        interceptWith(token = "abc", request = Request.Builder().url(url).build(), code = 200) { expired++ }
+
+        assertEquals(0, expired)
+    }
+
+    private fun interceptWith(token: String?, request: Request, code: Int = 200, onExpired: () -> Unit = {}): Request {
         val captured = slot<Request>()
         val chain = mockk<Interceptor.Chain>()
         every { chain.request() } returns request
@@ -53,12 +81,12 @@ class AuthInterceptorTest {
             Response.Builder()
                 .request(captured.captured)
                 .protocol(Protocol.HTTP_1_1)
-                .code(200)
-                .message("OK")
+                .code(code)
+                .message(if (code == 200) "OK" else "Unauthorized")
                 .build()
         }
 
-        AuthInterceptor { token }.intercept(chain)
+        AuthInterceptor({ token }, onExpired).intercept(chain)
         return captured.captured
     }
 }

@@ -39,8 +39,20 @@ Saat ini workflow `mobile-ci.yml` dan `server-ci.yml` **tidak memerlukan** GitHu
 | `JWT_SECRET` | (rencana) server integration test | Nilai acak khusus pengujian | Belum dibuat |
 | `SENTRY_DSN` | (rencana) build dan deploy | DSN Sentry untuk server | Belum dibuat |
 | `SENTRY_DSN_ANDROID` | (rencana) build mobile | DSN Sentry untuk aplikasi Android | Belum dibuat |
-| `RENDER_DEPLOY_HOOK` | (rencana) `cd.yml` | URL deploy hook layanan hosting backend | Belum dibuat |
+| `SUPABASE_URL`, `SUPABASE_BUCKET`, `SUPABASE_SERVICE_ROLE_KEY` | (rencana) job integration test | Gunakan proyek Supabase uji yang terpisah dari produksi; kunci `service_role` tidak boleh muncul di log | Belum dibuat |
+| `RENDER_DEPLOY_HOOK` | `cd.yml` (job `Deploy Backend & Health Check`) | URL deploy hook layanan hosting backend | Belum dibuat |
 
 Detail pembuatan akun dan kunci ada di `docs/cloud_setup.md`.
 
 Aturan: nilai secret hanya diisi melalui halaman Settings GitHub, tidak pernah ditulis di berkas workflow atau dokumen.
+
+## Variabel Repository (non-rahasia)
+
+| Nama | Dipakai oleh | Keterangan |
+|---|---|---|
+| `ENABLE_BACKEND_DEPLOY` | `cd.yml` | `true` mengaktifkan job deploy backend; selain itu job dilewati |
+| `BACKEND_HEALTH_URL` | `cd.yml` | URL `GET /health` backend setelah di-hosting |
+
+## Keputusan Least Privilege (service_role)
+
+`SUPABASE_SERVICE_ROLE_KEY` melewati Row-Level Security. Risiko diterima dengan mitigasi: kunci hanya di server dan GitHub Secrets, endpoint upload dilindungi `verifyToken`, server memvalidasi tipe dan ukuran berkas (2 MB; jpeg/png/webp), dan CI memakai proyek uji. Alternatif lebih ketat (RLS berbasis JWT pengguna dan signed upload URL) dicatat untuk setelah Sprint 2.

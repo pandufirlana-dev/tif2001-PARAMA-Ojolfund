@@ -1,5 +1,6 @@
 package com.ojolfund.app.ui.screens
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,18 +33,20 @@ import com.ojolfund.app.ui.components.ChoiceChip
 import com.ojolfund.app.ui.components.DetailHeader
 import com.ojolfund.app.ui.components.OjolTextField
 import com.ojolfund.app.ui.components.PrimaryButton
-import com.ojolfund.app.ui.components.ReceiptPlaceholder
+import com.ojolfund.app.ui.components.ReceiptPicker
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 
 /**
  * Form Catat (initial = null) dan Ubah (initial = transaksi yang dipilih) transaksi.
- * Pada Pertemuan 10 hasilnya masih disimpan di memori lewat LedgerViewModel; sambungan ke API menyusul di Pertemuan 11.
+ * Hasilnya masih disimpan di memori lewat LedgerViewModel; sambungan ke API menunggu endpoint dari backend.
+ * Foto struk bisa dipilih dan diperiksa, tetapi belum diunggah ke cloud.
  */
 @Composable
 fun TransactionFormScreen(initial: Transaction?, onBack: () -> Unit, onSave: (TransactionDraft) -> Unit) {
     var draft by remember(initial?.id) { mutableStateOf(initial?.toDraft() ?: TransactionDraft()) }
     var submitted by remember { mutableStateOf(false) }
+    var receiptUri by remember(initial?.id) { mutableStateOf<Uri?>(null) }
     val editing = initial != null
     val categories = if (draft.isIncome) incomeCategories else expenseCategories
     val amountError = submitted && draft.amount <= 0L
@@ -120,7 +123,7 @@ fun TransactionFormScreen(initial: Transaction?, onBack: () -> Unit, onSave: (Tr
                 }
             }
 
-            ReceiptPlaceholder()
+            ReceiptPicker(uri = receiptUri, onPicked = { receiptUri = it })
         }
 
         Surface(color = OjolColors.Card, shadowElevation = 8.dp) {

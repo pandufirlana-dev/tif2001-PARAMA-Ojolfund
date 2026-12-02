@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ktlint)
 }
+
+// DSN Sentry klien: local.properties (sentry.dsn=...) atau variabel lingkungan SENTRY_DSN_ANDROID.
+// Kosong berarti Sentry nonaktif. Jangan menulis DSN asli di berkas yang di-commit.
+val sentryDsn: String = Properties()
+    .apply {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+    .getProperty("sentry.dsn")
+    ?: System.getenv("SENTRY_DSN_ANDROID")
+    ?: ""
 
 android {
     namespace = "com.ojolfund.app"
@@ -22,6 +35,9 @@ android {
         // 10.0.2.2 = localhost komputer dari dalam emulator Android.
         // Untuk perangkat fisik ganti dengan IP LAN komputer (mis. http://192.168.1.10:5000/api/v1/).
         buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:5000/api/v1/\"")
+
+        buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
+        manifestPlaceholders["sentryDsn"] = sentryDsn
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -68,6 +84,7 @@ dependencies {
     implementation(libs.retrofit.converter.gson)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging.interceptor)
+    implementation(libs.sentry.android)
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)

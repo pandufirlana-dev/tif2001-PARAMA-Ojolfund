@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -55,11 +56,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ojolfund.app.data.SEARCH_DEBOUNCE_MS
 import com.ojolfund.app.data.SampleData
 import com.ojolfund.app.data.TagKind
 import com.ojolfund.app.data.Transaction
+import com.ojolfund.app.data.TypeFilter
 import com.ojolfund.app.data.categoryLabel
+import com.ojolfund.app.data.filterTransactions
+import com.ojolfund.app.data.formatNumber
 import com.ojolfund.app.data.formatRupiah
+import com.ojolfund.app.data.summarize
+import com.ojolfund.app.data.upToPage
 import com.ojolfund.app.ui.components.AnimatedEmptyState
 import com.ojolfund.app.ui.components.ChoiceChip
 import com.ojolfund.app.ui.components.ErrorState
@@ -68,6 +75,7 @@ import com.ojolfund.app.ui.components.OjolRefreshBox
 import com.ojolfund.app.ui.components.OjolTopBar
 import com.ojolfund.app.ui.components.Pill
 import com.ojolfund.app.ui.components.ShimmerBox
+import com.ojolfund.app.ui.components.SoftButton
 import com.ojolfund.app.ui.components.StaggerIn
 import com.ojolfund.app.ui.components.TagIcon
 import com.ojolfund.app.ui.components.rememberSkeletonLoading
@@ -76,10 +84,12 @@ import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.viewmodel.LedgerViewModel
+import kotlinx.coroutines.delay
 
 /**
- * Daftar transaksi dengan pencarian dan filter. Pada Pertemuan 10 penyaringan masih di sisi klien (data di memori);
- * di Pertemuan 11 pencarian (debounce), kategori, dan halaman dikirim ke API sebagai query parameter.
+ * Daftar transaksi dengan pencarian (debounce 300 ms), filter jenis dan kategori, serta "Muat lebih banyak".
+ * Penyaringan dan halaman masih di sisi klien karena data di memori; aturannya dipisah di TransactionQuery.kt agar
+ * saat endpoint server siap, parameter search, category, page, dan limit tinggal dikirim ke API.
  * [errorMessage] diisi saat pemuatan dari server gagal; sementara selalu null karena data masih lokal.
  */
 @Composable
@@ -97,20 +107,22 @@ fun TransactionsScreen(
     var filter by remember { mutableIntStateOf(0) } // 0 semua, 1 pendapatan, 2 pengeluaran
     var category by remember { mutableStateOf<TagKind?>(null) }
     var query by remember { mutableStateOf("") }
-
-    val keyword = query.trim()
-    val shown = all.filter { tx ->
-        val typeMatches = when (filter) {
-            1 -> tx.isIncome
-            2 -> !tx.isIncome
-            else -> true
-        }
-        val categoryMatches = category == null || tx.tagKind == category
-        val queryMatches = keyword.isEmpty() ||
-            listOf(tx.tag, tx.title, tx.subtitle).any { it.contains(keyword, ignoreCase = true) }
-        typeMatches && categoryMatches && queryMatches
+    var keyword by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        delay(SEARCH_DEBOUNCE_MS)
+        keyword = query.trim()
     }
+    var page by remember(filter, category, keyword) { mutableIntStateOf(1) }
+
+    val typeFilter = when (filter) {
+        1 -> TypeFilter.INCOME
+        2 -> TypeFilter.EXPENSE
+        else -> TypeFilter.ALL
+    }
+    val matched = all.filterTransactions(typeFilter, category, keyword)
+    val shown = matched.upToPage(page)
     val grouped = shown.groupBy { it.group }
+    val summary = all.summarize()
 
     Column(Modifier.fillMaxSize().background(OjolColors.Canvas)) {
         OjolTopBar(
@@ -180,35 +192,40 @@ fun TransactionsScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                "REKAP BULAN INI",
+                                "REKAP TRANSAKSI",
                                 style = OjolText.LabelSm.copy(fontSize = 11.sp),
                                 color = OjolColors.TextPrimary
                             )
                         }
-                        Pill("1 - 24 Okt", bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep, textSize = 11.sp)
+                        Pill(
+                            "${all.size} transaksi",
+                            bg = OjolColors.Aqua,
+                            fg = OjolColors.PrimaryDeep,
+                            textSize = 11.sp
+                        )
                     }
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         RecapBox(
                             "Pemasukan",
-                            "+3.250.000",
-                            "18 trip",
+                            "+${formatNumber(summary.income)}",
+                            "${summary.incomeCount} transaksi",
                             OjolColors.Emerald,
                             OjolColors.GrayBox,
                             Modifier.weight(1f)
                         )
                         RecapBox(
                             "Pengeluaran",
-                            "-780.000",
-                            "6 pos",
+                            "-${formatNumber(summary.expense)}",
+                            "${summary.expenseCount} transaksi",
                             OjolColors.ExpenseText,
                             OjolColors.GrayBox,
                             Modifier.weight(1f)
                         )
                         RecapBox(
                             "Sisa Untung",
-                            "2.470.000",
-                            "↗ 76%",
+                            formatNumber(summary.net),
+                            "↗ ${summary.marginPercent}%",
                             OjolColors.PrimaryDeep,
                             OjolColors.Wash,
                             Modifier.weight(1f)
@@ -224,9 +241,9 @@ fun TransactionsScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilterChipItem("Semua (${all.size + 18})", filter == 0) { filter = 0 }
-                    FilterChipItem("Pendapatan (18)", filter == 1) { filter = 1 }
-                    FilterChipItem("Pengeluaran (6)", filter == 2) { filter = 2 }
+                    FilterChipItem("Semua (${all.size})", filter == 0) { filter = 0 }
+                    FilterChipItem("Pendapatan (${summary.incomeCount})", filter == 1) { filter = 1 }
+                    FilterChipItem("Pengeluaran (${summary.expenseCount})", filter == 2) { filter = 2 }
                 }
 
                 // Chip filter kategori
@@ -241,19 +258,25 @@ fun TransactionsScreen(
                 }
 
                 // Daftar per hari: memuat, galat, atau isi
-                // TODO(P11): muat halaman berikutnya saat daftar mendekati akhir (infinite scroll) dari metadata paginasi.
                 if (errorMessage != null) {
                     ErrorState(message = errorMessage, onRetry = onRetry)
                 } else if (loading) {
                     repeat(5) { ShimmerBox(Modifier.fillMaxWidth().height(72.dp), RoundedCornerShape(16.dp)) }
                 } else {
                     grouped.forEach { (group, items) ->
-                        GroupHeader(group)
+                        GroupHeader(group, matched.filter { it.group == group }.sumOf { it.amount })
                         items.forEachIndexed { index, tx ->
                             StaggerIn(index) {
                                 TransactionCard(tx, onClick = { onOpenTransaction(tx.id) })
                             }
                         }
+                    }
+                    if (matched.size > shown.size) {
+                        SoftButton(
+                            text = "Muat lebih banyak (${matched.size - shown.size} lagi)",
+                            onClick = { page += 1 },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -446,8 +469,8 @@ private fun FilterChipItem(text: String, selected: Boolean, onClick: () -> Unit)
 }
 
 @Composable
-private fun GroupHeader(group: String) {
-    val net = if (group == SampleData.GROUP_TODAY) "Bersih: +Rp125.000" else "Bersih: +Rp142.000"
+private fun GroupHeader(group: String, netAmount: Long) {
+    val net = "Bersih: ${formatRupiah(netAmount, withSign = true)}"
     val isToday = group == SampleData.GROUP_TODAY
     Row(
         Modifier.fillMaxWidth(),

@@ -120,3 +120,18 @@ Endpoint CRUD backend belum ada di `main`. Skenario berikut adalah **usulan** da
 ## Code Coverage
 
 Belum diukur. Perlu JaCoCo (mobile) dan `npm run test:coverage` (server, sudah tersedia). Isi persentase setelah dijalankan.
+
+## Pengujian E2E dan Pemantauan (Pertemuan 12)
+
+Skrip: `server/scripts/e2e-smoke.js` (`BASE_URL=<url>/api/v1 node scripts/e2e-smoke.js`).
+
+| ID | Langkah | Hasil diharapkan | Status |
+|---|---|---|---|
+| E2E-01 | `GET /health` | 200, `database: connected` | Otomatis |
+| E2E-02 | `POST /auth/register` | 201 | Otomatis |
+| E2E-03 | `POST /auth/login` | 200 + token | Otomatis |
+| E2E-04 | `GET /auth/me` dengan token | 200 | Otomatis |
+| E2E-05 | `GET /auth/me` tanpa token | 401 | Otomatis |
+| E2E-06 | Buat transaksi lalu tampil di dasbor | Data riil dari DB | Menunggu endpoint transaksi/dasbor |
+| MON-01 | `GET /api/v1/debug-sentry` | 500 + event muncul di proyek `ojolfund-server` | Manual |
+| MON-02 | Build debug Android dengan `sentry.dsn` | Event muncul di proyek `ojolfund-android` | Manual |

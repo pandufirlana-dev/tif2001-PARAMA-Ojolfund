@@ -15,7 +15,8 @@ Template: `server/.env.example`.
 | `SUPABASE_URL` | (rencana) modul upload media | URL proyek Supabase untuk Storage |
 | `SUPABASE_SERVICE_ROLE_KEY` | (rencana) modul upload media | Kunci server untuk menulis ke bucket. **Hanya di server**, tidak boleh ada di aplikasi mobile |
 | `SUPABASE_BUCKET` | (rencana) modul upload media | Nama bucket media (`ojolfund-media`) |
-| `SENTRY_DSN` | (rencana) `server/src/index.js` | DSN proyek Sentry untuk server |
+| `SENTRY_DSN` | `server/src/instrument.js` | DSN proyek Sentry `ojolfund-server`. Kosong = Sentry nonaktif |
+| `ENABLE_SENTRY_TEST` | `server/src/index.js` | Opsional. `true` mengaktifkan `/api/v1/debug-sentry` di production (hanya saat uji) |
 
 Aturan:
 - `.env` dan `.env.*` diabaikan oleh `.gitignore`; hanya `.env.example` yang boleh di-commit dan hanya berisi placeholder.
@@ -29,6 +30,13 @@ Aturan:
 | `*.jks`, `*.keystore` | Kunci penandatanganan aplikasi, diabaikan Git, tidak boleh di-commit |
 | `mobile/.env.example` | Berisi `VITE_API_BASE_URL` (sisa template web); aplikasi Android tidak membaca variabel ini. Base URL API dikonfigurasi melalui konfigurasi build |
 
+## Sentry Klien Android
+
+| Sumber | Catatan |
+|---|---|
+| `mobile/local.properties` kunci `sentry.dsn` | DSN proyek `ojolfund-android` untuk build lokal, tidak di-commit |
+| Env `SENTRY_DSN_ANDROID` | Dipakai build CI jika diperlukan |
+
 ## GitHub Secrets (Settings > Secrets and variables > Actions)
 
 Saat ini workflow `mobile-ci.yml` dan `server-ci.yml` **tidak memerlukan** GitHub Secrets. Jika nanti ditambahkan (misalnya integration test dengan database atau CD), daftarkan di tabel ini:
@@ -38,6 +46,7 @@ Saat ini workflow `mobile-ci.yml` dan `server-ci.yml` **tidak memerlukan** GitHu
 | `DATABASE_URL` | (rencana) server integration test | Database khusus pengujian, bukan database produksi | Belum dibuat |
 | `JWT_SECRET` | (rencana) server integration test | Nilai acak khusus pengujian | Belum dibuat |
 | `SENTRY_DSN` | (rencana) build dan deploy | DSN Sentry untuk server | Belum dibuat |
+| `SENTRY_DSN` (Environment di Render) | runtime server cloud | Diisi di dasbor hosting, bukan di repo | Diisi saat Pertemuan 12 |
 | `SENTRY_DSN_ANDROID` | (rencana) build mobile | DSN Sentry untuk aplikasi Android | Belum dibuat |
 | `SUPABASE_URL`, `SUPABASE_BUCKET`, `SUPABASE_SERVICE_ROLE_KEY` | (rencana) job integration test | Gunakan proyek Supabase uji yang terpisah dari produksi; kunci `service_role` tidak boleh muncul di log | Belum dibuat |
 | `RENDER_DEPLOY_HOOK` | `cd.yml` (job `Deploy Backend & Health Check`) | URL deploy hook layanan hosting backend | Belum dibuat |

@@ -56,3 +56,7 @@ Workflow wajib sengaja tidak memakai filter `paths`. Jika memakai filter `paths`
 | `Run Local Unit Tests` dilewati | Langkah lint sebelumnya gagal | Perbaiki lint terlebih dahulu |
 | `Permission denied` pada `./gradlew` | Berkas tidak executable | Sudah ditangani langkah `chmod +x gradlew` dan mode `100755` di Git |
 | Check wajib "Expected - Waiting for status" | Workflow tidak terpicu | Pastikan workflow tidak memakai `paths` dan target branch adalah `main` |
+
+## Bukti Eksekusi CD
+
+Tag `v0.2.0` (3 Desember 2026) menjalankan workflow CD. Job `Build APK & GitHub Release` berhasil dan melampirkan `app-debug.apk` pada halaman Releases. Job `Deploy Backend & Health Check` tetap nonaktif sampai variabel `ENABLE_BACKEND_DEPLOY` bernilai `true` dan layanan backend di Render tersedia.

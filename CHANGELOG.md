@@ -8,6 +8,22 @@ Angka `#NN` adalah nomor Pull Request di GitHub.
 
 Rencana Sprint 2 ada di `docs/sprint1_review.md`.
 
+## [0.2.0] - 2026-12-03
+
+Rilis tengah Sprint 2: pemantauan error dan pipeline rilis (CD).
+
+### Added
+- Sentry di klien Android dengan DSN dari `local.properties` (#82)
+- Sentry di server (`@sentry/node`) dengan DSN dari environment variable, endpoint uji `/api/v1/debug-sentry`, dan skrip E2E smoke `server/scripts/e2e-smoke.js` (#84)
+- Pencarian dengan debounce, paginasi, rekap dari data transaksi, serta pemilih foto struk dengan validasi tipe dan ukuran pada aplikasi mobile (#83)
+- Workflow CD pada tag `v*.*.*`: build APK debug dan lampirkan pada GitHub Release (#60)
+
+### Changed
+- Pemegang hak cipta seluruh anggota kelompok dicantumkan pada `LICENSE` (#79)
+
+### Fixed
+- Nama berkas `authROUTES.js` diperbaiki menjadi `authRoutes.js` agar sesuai `require` dan berjalan di Linux/CI (#84)
+
 ## [0.1.0] - 2026-11-11
 
 Rilis akhir Sprint 1 (Fondasi Sistem & Modul Autentikasi).

@@ -10,11 +10,18 @@ app.use(express.json());
 
 app.get('/api/v1/health', async (req, res) => {
   try {
+    const started = Date.now();
     await pool.query('SELECT 1');
-    res.json({ status: 'ok', database: 'connected' });
+    res.json({
+      status: 'ok',
+      database: 'connected',
+      dbLatencyMs: Date.now() - started,
+      pool: pool.stats(),
+      uptimeSec: Math.round(process.uptime()),
+    });
   } catch (err) {
     console.error('DB error:', err.message);
-    res.status(500).json({ status: 'error', database: 'disconnected' });
+    res.status(500).json({ status: 'error', database: 'disconnected', pool: pool.stats() });
   }
 });
 
@@ -35,4 +42,17 @@ app.use((err, req, res, _next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.info(`Server running on port ${PORT}`));
+const server = app.listen(PORT, () => console.info(`Server running on port ${PORT}`));
+
+// Render mengirim SIGTERM saat deploy ulang: berhenti menerima request baru,
+// tutup pool agar koneksi DB tidak menggantung, lalu keluar.
+const shutdown = (signal) => {
+  console.info(`${signal} diterima, menutup server dan pool database...`);
+  server.close(async () => {
+    await pool.end().catch((err) => console.error('Gagal menutup pool:', err.message));
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(1), 10000).unref();
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

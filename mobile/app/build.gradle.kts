@@ -6,16 +6,23 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
-// DSN Sentry klien: local.properties (sentry.dsn=...) atau variabel lingkungan SENTRY_DSN_ANDROID.
-// Kosong berarti Sentry nonaktif. Jangan menulis DSN asli di berkas yang di-commit.
-val sentryDsn: String = Properties()
-    .apply {
-        val file = rootProject.file("local.properties")
-        if (file.exists()) file.inputStream().use { load(it) }
-    }
-    .getProperty("sentry.dsn")
-    ?: System.getenv("SENTRY_DSN_ANDROID")
-    ?: ""
+// Konfigurasi build dibaca dari local.properties atau variabel lingkungan (CI).
+// Jangan menulis nilai rahasia (DSN, kunci) di berkas yang di-commit.
+//   sentry.dsn   / SENTRY_DSN_ANDROID : DSN Sentry klien; kosong berarti Sentry nonaktif.
+//   api.base.url / API_BASE_URL       : alamat API; kosong berarti emulator (10.0.2.2) dipakai.
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun buildSetting(propKey: String, envKey: String): String? =
+    localProps.getProperty(propKey)?.takeIf { it.isNotBlank() } ?: System.getenv(envKey)?.takeIf { it.isNotBlank() }
+
+val sentryDsn: String = buildSetting("sentry.dsn", "SENTRY_DSN_ANDROID") ?: ""
+
+// 10.0.2.2 = localhost komputer dari dalam emulator Android.
+val apiBaseUrl: String = (buildSetting("api.base.url", "API_BASE_URL") ?: "http://10.0.2.2:5000/api/v1/")
+    .let { if (it.endsWith("/")) it else "$it/" }
 
 android {
     namespace = "com.ojolfund.app"
@@ -32,9 +39,9 @@ android {
         versionCode = 1
         versionName = "1.0"
 
-        // 10.0.2.2 = localhost komputer dari dalam emulator Android.
-        // Untuk perangkat fisik ganti dengan IP LAN komputer (mis. http://192.168.1.10:5000/api/v1/).
-        buildConfigField("String", "BASE_URL", "\"http://10.0.2.2:5000/api/v1/\"")
+        // Perangkat fisik: isi api.base.url dengan IP LAN komputer (mis. http://192.168.1.10:5000/api/v1/).
+        // Build produksi: isi api.base.url (atau variabel API_BASE_URL di CI) dengan URL https layanan live.
+        buildConfigField("String", "BASE_URL", "\"$apiBaseUrl\"")
 
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
         manifestPlaceholders["sentryDsn"] = sentryDsn

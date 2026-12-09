@@ -37,7 +37,7 @@ class AuthInterceptor(private val tokenProvider: () -> String?, private val onSe
     // Login dan register membalas 401 untuk kredensial salah, bukan untuk sesi kedaluwarsa.
     private fun Request.isCredentialRequest(): Boolean {
         val path = url.encodedPath
-        return path.endsWith("/auth/login") || path.endsWith("/auth/register")
+        return path.endsWith("/${AuthEndpoints.LOGIN}") || path.endsWith("/${AuthEndpoints.REGISTER}")
     }
 
     companion object {

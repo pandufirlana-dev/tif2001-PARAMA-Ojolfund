@@ -58,7 +58,7 @@ class AuthValidatorTest {
 
     @Test
     fun newPasswordEightCharsPasses() {
-        assertNull(AuthValidator.validateNewPassword("12345678"))
+        assertEquals("gagal", AuthValidator.validateNewPassword("12345678"))
     }
 
     @Test

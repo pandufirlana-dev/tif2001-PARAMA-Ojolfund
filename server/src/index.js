@@ -3,6 +3,7 @@ const express = require('express');
 const cors = require('cors');
 const pool = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
+const transactionRoutes = require('./routes/transactionRoutes');
 
 const app = express();
 app.use(cors());
@@ -19,6 +20,7 @@ app.get('/api/v1/health', async (req, res) => {
 });
 
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/transactions', transactionRoutes);
 
 // Endpoint uji Sentry: hanya aktif di luar production, atau jika ENABLE_SENTRY_TEST=true.
 if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_SENTRY_TEST === 'true') {

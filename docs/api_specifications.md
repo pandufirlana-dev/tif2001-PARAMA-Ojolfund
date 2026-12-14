@@ -125,3 +125,167 @@ Respons middleware `verifyToken` (untuk endpoint terproteksi pada sprint berikut
 - Nama field request dan respons harus sama persis dengan dokumen ini (huruf besar-kecil dihitung).
 - Simpan token di DataStore atau EncryptedSharedPreferences, bukan teks polos.
 - Pada development memakai `http`, Android butuh `usesCleartextTraffic` atau network security config.
+
+
+---
+
+# Spesifikasi API: Modul Transaksi (Sprint 2)
+
+Base URL produksi: `https://<nama-service>.onrender.com/api/v1/` (isi dengan alamat Render tim).
+Semua endpoint di bagian ini **wajib** memakai header `Authorization: Bearer <token>` dari `POST /auth/login`.
+Format galat tetap `{ "message": "..." }`.
+
+> Server gratis di Render tidur setelah 15 menit tanpa trafik. Permintaan pertama bisa 30 sampai 50 detik,
+> jadi klien wajib menampilkan indikator loading.
+
+## 6. Model Transaction
+
+| Field              | Tipe           | Keterangan                                                                                                    |
+| ------------------ | -------------- | ------------------------------------------------------------------------------------------------------------- |
+| id                 | string (UUID)  | Dibuat server                                                                                                 |
+| type               | string         | `income` (pemasukan) atau `expense` (pengeluaran)                                                             |
+| category           | string         | income: `order`, `tip`, `bonus` (bawaan `order`). expense: `bbm`, `parkir`, `makan`, `paket_data`, `servis`, `lainnya` |
+| platform           | string / null  | Hanya income: `gojek`, `grab`, `maxim`, `lainnya`                                                             |
+| amount             | integer        | Rupiah, bilangan bulat positif, maksimal 1.000.000.000. Income = tarif kotor, expense = biaya                 |
+| commission_percent | number         | Hanya income, 0 sampai 100 (bawaan 0). Expense selalu 0                                                       |
+| commission_amount  | integer        | **Dihitung server**: pembulatan `amount x commission_percent / 100`                                           |
+| net_amount         | integer        | **Dihitung server**: `amount - commission_amount`                                                             |
+| signed_amount      | integer        | **Dihitung server**: income = `net_amount` (positif), expense = `-amount`. Siap tampil di daftar              |
+| payment_method     | string         | `tunai` (bawaan), `dompet`, `qris`, `debit`                                                                   |
+| title              | string / null  | Judul, maksimal 150 karakter (misal rute `Tebet ke Senayan`, atau `Pertalite 2,5 L SPBU 34`)                   |
+| notes              | string / null  | Catatan, maksimal 500 karakter                                                                                |
+| receipt_url        | string / null  | URL foto struk di cloud storage (lihat bagian 10)                                                             |
+| occurred_at        | string (ISO)   | Waktu kejadian (bawaan: saat dibuat)                                                                          |
+| created_at         | string (ISO)   | Dibuat server                                                                                                 |
+| updated_at         | string (ISO)   | Dibuat server                                                                                                 |
+
+Field tambahan yang dikirim klien dan tidak dikenal akan diabaikan.
+
+## 7. Konvensi galat
+
+| Status | Pesan                                                    | Kondisi                                                                   |
+| ------ | -------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 400    | `ID tidak valid`                                         | `:id` bukan UUID                                                          |
+| 400    | sesuai aturan validasi                                   | Input tidak lolos (contoh: `Amount harus bilangan bulat positif ...`)     |
+| 401    | `Token tidak ditemukan` / `Token tidak valid`            | Dari middleware `verifyToken`                                             |
+| 401    | `Akun tidak ditemukan, silakan login ulang`              | Token valid tetapi akunnya sudah dihapus                                  |
+| 404    | `Data tidak ditemukan`                                   | Tidak ada, atau milik user lain (data user lain tidak pernah bocor)       |
+| 500    | `Terjadi kesalahan pada server`                          | Kesalahan server                                                          |
+
+## 8. Daftar: `GET /transactions`
+
+Pencarian, penyaringan, dan paginasi diproses di server (`ILIKE`, `LIMIT`, `OFFSET`). Semua parameter opsional.
+
+| Parameter | Contoh       | Keterangan                                                                                                                         |
+| --------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| search    | `goride`     | Tidak peka huruf besar-kecil. Mencari di title, notes, category, platform, dan nama platform di aplikasi (GoRide, GrabBike, Maxim) |
+| type      | `expense`    | `income` atau `expense`                                                                                                            |
+| category  | `bbm`        | Kategori **atau** kode platform (`gojek`, `grab`, `maxim`, `lainnya`), sesuai chip filter di aplikasi                              |
+| platform  | `gojek`      | Hanya kode platform                                                                                                                |
+| date_from | `2026-12-01` | `YYYY-MM-DD`, zona waktu WIB                                                                                                       |
+| date_to   | `2026-12-09` | `YYYY-MM-DD`, zona waktu WIB                                                                                                       |
+| page      | `2`          | Bawaan 1                                                                                                                           |
+| limit     | `5`          | Bawaan 10, maksimal 50                                                                                                             |
+
+Urutan: terbaru dulu (`occurred_at` menurun). Offset = (page - 1) x limit.
+
+**200 OK**
+
+```json
+{
+  "data": [
+    {
+      "id": "6f1c2b1e-0000-4000-8000-000000000001",
+      "type": "income",
+      "category": "order",
+      "platform": "gojek",
+      "amount": 22500,
+      "commission_percent": 20,
+      "commission_amount": 4500,
+      "net_amount": 18000,
+      "signed_amount": 18000,
+      "payment_method": "dompet",
+      "title": "Tebet ke Senayan",
+      "notes": "Termasuk tip",
+      "receipt_url": null,
+      "occurred_at": "2026-12-09T04:42:00.000Z",
+      "created_at": "2026-12-09T04:42:00.000Z",
+      "updated_at": "2026-12-09T04:42:00.000Z"
+    }
+  ],
+  "pagination": { "currentPage": 1, "limit": 10, "totalRows": 25, "totalPages": 3 }
+}
+```
+
+`page` melebihi `totalPages` menghasilkan **200** dengan `data` kosong. Parameter tidak valid menghasilkan **400**.
+
+## 9. Detail, tambah, ubah, hapus
+
+### `GET /transactions/:id`
+
+**200 OK** `{ "data": { ...transaction } }`. Galat: 400, 404.
+
+### `POST /transactions`
+
+```json
+{
+  "type": "income",
+  "platform": "gojek",
+  "amount": 22500,
+  "commission_percent": 20,
+  "payment_method": "dompet",
+  "title": "Tebet ke Senayan",
+  "notes": "Termasuk tip"
+}
+```
+
+Wajib: `type` dan `amount`. Pengeluaran juga wajib `category`. Pemasukan tanpa `category` memakai `order`.
+
+**201 Created** `{ "message": "Data berhasil ditambahkan", "data": { ...transaction } }`. Galat: 400, 401.
+
+### `PUT /transactions/:id`
+
+Body sama dengan tambah (kirim semua field). `receipt_url` tidak berubah.
+
+**200 OK** `{ "message": "Data berhasil diperbarui", "data": { ...transaction } }`. Galat: 400, 404.
+
+### `DELETE /transactions/:id`
+
+**200 OK** `{ "message": "Data berhasil dihapus" }`. Foto struk di cloud ikut dihapus. Galat: 400, 404.
+
+## 10. Unggah foto struk: `POST /transactions/:id/receipt`
+
+`Content-Type: multipart/form-data`, satu berkas pada field bernama **`receipt`**.
+
+Aturan: maksimal **2 MB**, hanya `image/jpeg`, `image/png`, `image/webp`. Server memeriksa tipe MIME **dan** isi berkas
+(byte awal), sehingga skrip yang hanya diganti namanya menjadi `.jpg` ditolak. Berkas ditampung sementara di memori,
+dikirim ke Supabase Storage (bucket `ojolfund-media`), dan database hanya menyimpan URL publiknya.
+Mengunggah ulang menggantikan foto lama.
+
+**201 Created** `{ "message": "Struk berhasil diunggah", "data": { ...transaction, "receipt_url": "https://..." } }`
+
+| Status | Pesan                                                     |
+| ------ | --------------------------------------------------------- |
+| 400    | `Ukuran berkas maksimal 2 MB`                             |
+| 400    | `Tipe berkas harus JPEG, PNG, atau WebP`                  |
+| 400    | `Isi berkas bukan gambar JPEG, PNG, atau WebP yang valid` |
+| 400    | `Berkas "receipt" wajib diunggah`                         |
+| 400    | `Nama field berkas harus "receipt"`                       |
+| 404    | `Data tidak ditemukan`                                    |
+| 500    | `Gagal mengunggah berkas ke penyimpanan cloud`            |
+
+## 11. Pemetaan ke model aplikasi mobile
+
+| Aplikasi (`Transaction` / `TransactionDraft`)         | API                                                                          |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `id: Int`                                             | `id` berupa UUID (String), tipe di aplikasi perlu diubah                     |
+| `amount: Long` (bersih, bertanda)                     | `signed_amount`                                                              |
+| `title`                                               | `title`                                                                      |
+| `subtitle` (catatan)                                  | `notes`                                                                      |
+| `method` (`Tunai`, `Dompet`, `QRIS`)                  | `payment_method` (`tunai`, `dompet`, `qris`)                                 |
+| `tagKind` GORIDE / GRAB / MAXIM / LAINNYA (pemasukan) | `platform` = `gojek` / `grab` / `maxim` / `lainnya`, `type` = `income`       |
+| `tagKind` BBM / PARKIR / MAKAN / LAINNYA (pengeluaran) | `category` = `bbm` / `parkir` / `makan` / `lainnya`, `type` = `expense`     |
+| `ExpenseCategory` DATA / SERVIS                       | `category` = `paket_data` / `servis`                                         |
+| komisi (persen bulat di form order)                   | `commission_percent`                                                         |
+| `tag` ("GoRide #1084") dan `time`, `group`            | Dibuat di aplikasi dari `platform` dan `occurred_at`                         |
+| `TransactionQuery.search` / `.category`               | `search` / `category`                                                        |

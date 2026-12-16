@@ -6,8 +6,14 @@ const authRoutes = require('./routes/authRoutes');
 const transactionRoutes = require('./routes/transactionRoutes');
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+// CORS_ORIGINS=https://a.vercel.app,https://b.com (pisahkan koma). Kosong = semua origin diizinkan.
+// Aplikasi Android tidak terkena CORS, jadi ini hanya berdampak pada klien web.
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+app.use(cors(allowedOrigins.length > 0 ? { origin: allowedOrigins } : undefined));
+app.use(express.json({ limit: '100kb' }));
 
 app.get('/api/v1/health', async (req, res) => {
   try {
@@ -32,8 +38,14 @@ if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_SENTRY_TEST === 
 Sentry.setupExpressErrorHandler(app);
 
 app.use((err, req, res, _next) => {
+  if (err.type === 'entity.parse.failed') {
+    return res.status(400).json({ message: 'Body JSON tidak valid' });
+  }
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ message: 'Body terlalu besar' });
+  }
   console.error('Unhandled error:', err.message);
-  res.status(500).json({ message: 'Terjadi kesalahan pada server' });
+  return res.status(500).json({ message: 'Terjadi kesalahan pada server' });
 });
 
 const PORT = process.env.PORT || 5000;

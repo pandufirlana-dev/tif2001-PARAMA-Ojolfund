@@ -126,7 +126,6 @@ Respons middleware `verifyToken` (untuk endpoint terproteksi pada sprint berikut
 - Simpan token di DataStore atau EncryptedSharedPreferences, bukan teks polos.
 - Pada development memakai `http`, Android butuh `usesCleartextTraffic` atau network security config.
 
-
 ---
 
 # Spesifikasi API: Modul Transaksi (Sprint 2)
@@ -140,37 +139,37 @@ Format galat tetap `{ "message": "..." }`.
 
 ## 6. Model Transaction
 
-| Field              | Tipe           | Keterangan                                                                                                    |
-| ------------------ | -------------- | ------------------------------------------------------------------------------------------------------------- |
-| id                 | string (UUID)  | Dibuat server                                                                                                 |
-| type               | string         | `income` (pemasukan) atau `expense` (pengeluaran)                                                             |
-| category           | string         | income: `order`, `tip`, `bonus` (bawaan `order`). expense: `bbm`, `parkir`, `makan`, `paket_data`, `servis`, `lainnya` |
-| platform           | string / null  | Hanya income: `gojek`, `grab`, `maxim`, `lainnya`                                                             |
-| amount             | integer        | Rupiah, bilangan bulat positif, maksimal 1.000.000.000. Income = tarif kotor, expense = biaya                 |
-| commission_percent | number         | Hanya income, 0 sampai 100 (bawaan 0). Expense selalu 0                                                       |
-| commission_amount  | integer        | **Dihitung server**: pembulatan `amount x commission_percent / 100`                                           |
-| net_amount         | integer        | **Dihitung server**: `amount - commission_amount`                                                             |
-| signed_amount      | integer        | **Dihitung server**: income = `net_amount` (positif), expense = `-amount`. Siap tampil di daftar              |
-| payment_method     | string         | `tunai` (bawaan), `dompet`, `qris`, `debit`                                                                   |
-| title              | string / null  | Judul, maksimal 150 karakter (misal rute `Tebet ke Senayan`, atau `Pertalite 2,5 L SPBU 34`)                   |
-| notes              | string / null  | Catatan, maksimal 500 karakter                                                                                |
-| receipt_url        | string / null  | URL foto struk di cloud storage (lihat bagian 10)                                                             |
-| occurred_at        | string (ISO)   | Waktu kejadian (bawaan: saat dibuat)                                                                          |
-| created_at         | string (ISO)   | Dibuat server                                                                                                 |
-| updated_at         | string (ISO)   | Dibuat server                                                                                                 |
+| Field              | Tipe          | Keterangan                                                                                                             |
+| ------------------ | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| id                 | string (UUID) | Dibuat server                                                                                                          |
+| type               | string        | `income` (pemasukan) atau `expense` (pengeluaran)                                                                      |
+| category           | string        | income: `order`, `tip`, `bonus` (bawaan `order`). expense: `bbm`, `parkir`, `makan`, `paket_data`, `servis`, `lainnya` |
+| platform           | string / null | Hanya income: `gojek`, `grab`, `maxim`, `lainnya`                                                                      |
+| amount             | integer       | Rupiah, bilangan bulat positif, maksimal 1.000.000.000. Income = tarif kotor, expense = biaya                          |
+| commission_percent | number        | Hanya income, 0 sampai 100 (bawaan 0). Expense selalu 0                                                                |
+| commission_amount  | integer       | **Dihitung server**: pembulatan `amount x commission_percent / 100`                                                    |
+| net_amount         | integer       | **Dihitung server**: `amount - commission_amount`                                                                      |
+| signed_amount      | integer       | **Dihitung server**: income = `net_amount` (positif), expense = `-amount`. Siap tampil di daftar                       |
+| payment_method     | string        | `tunai` (bawaan), `dompet`, `qris`, `debit`                                                                            |
+| title              | string / null | Judul, maksimal 150 karakter (misal rute `Tebet ke Senayan`, atau `Pertalite 2,5 L SPBU 34`)                           |
+| notes              | string / null | Catatan, maksimal 500 karakter                                                                                         |
+| receipt_url        | string / null | URL foto struk di cloud storage (lihat bagian 10)                                                                      |
+| occurred_at        | string (ISO)  | Waktu kejadian (bawaan: saat dibuat)                                                                                   |
+| created_at         | string (ISO)  | Dibuat server                                                                                                          |
+| updated_at         | string (ISO)  | Dibuat server                                                                                                          |
 
 Field tambahan yang dikirim klien dan tidak dikenal akan diabaikan.
 
 ## 7. Konvensi galat
 
-| Status | Pesan                                                    | Kondisi                                                                   |
-| ------ | -------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 400    | `ID tidak valid`                                         | `:id` bukan UUID                                                          |
-| 400    | sesuai aturan validasi                                   | Input tidak lolos (contoh: `Amount harus bilangan bulat positif ...`)     |
-| 401    | `Token tidak ditemukan` / `Token tidak valid`            | Dari middleware `verifyToken`                                             |
-| 401    | `Akun tidak ditemukan, silakan login ulang`              | Token valid tetapi akunnya sudah dihapus                                  |
-| 404    | `Data tidak ditemukan`                                   | Tidak ada, atau milik user lain (data user lain tidak pernah bocor)       |
-| 500    | `Terjadi kesalahan pada server`                          | Kesalahan server                                                          |
+| Status | Pesan                                         | Kondisi                                                               |
+| ------ | --------------------------------------------- | --------------------------------------------------------------------- |
+| 400    | `ID tidak valid`                              | `:id` bukan UUID                                                      |
+| 400    | sesuai aturan validasi                        | Input tidak lolos (contoh: `Amount harus bilangan bulat positif ...`) |
+| 401    | `Token tidak ditemukan` / `Token tidak valid` | Dari middleware `verifyToken`                                         |
+| 401    | `Akun tidak ditemukan, silakan login ulang`   | Token valid tetapi akunnya sudah dihapus                              |
+| 404    | `Data tidak ditemukan`                        | Tidak ada, atau milik user lain (data user lain tidak pernah bocor)   |
+| 500    | `Terjadi kesalahan pada server`               | Kesalahan server                                                      |
 
 ## 8. Daftar: `GET /transactions`
 
@@ -213,7 +212,12 @@ Urutan: terbaru dulu (`occurred_at` menurun). Offset = (page - 1) x limit.
       "updated_at": "2026-12-09T04:42:00.000Z"
     }
   ],
-  "pagination": { "currentPage": 1, "limit": 10, "totalRows": 25, "totalPages": 3 }
+  "pagination": {
+    "currentPage": 1,
+    "limit": 10,
+    "totalRows": 25,
+    "totalPages": 3
+  }
 }
 ```
 
@@ -276,16 +280,73 @@ Mengunggah ulang menggantikan foto lama.
 
 ## 11. Pemetaan ke model aplikasi mobile
 
-| Aplikasi (`Transaction` / `TransactionDraft`)         | API                                                                          |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `id: Int`                                             | `id` berupa UUID (String), tipe di aplikasi perlu diubah                     |
-| `amount: Long` (bersih, bertanda)                     | `signed_amount`                                                              |
-| `title`                                               | `title`                                                                      |
-| `subtitle` (catatan)                                  | `notes`                                                                      |
-| `method` (`Tunai`, `Dompet`, `QRIS`)                  | `payment_method` (`tunai`, `dompet`, `qris`)                                 |
-| `tagKind` GORIDE / GRAB / MAXIM / LAINNYA (pemasukan) | `platform` = `gojek` / `grab` / `maxim` / `lainnya`, `type` = `income`       |
-| `tagKind` BBM / PARKIR / MAKAN / LAINNYA (pengeluaran) | `category` = `bbm` / `parkir` / `makan` / `lainnya`, `type` = `expense`     |
-| `ExpenseCategory` DATA / SERVIS                       | `category` = `paket_data` / `servis`                                         |
-| komisi (persen bulat di form order)                   | `commission_percent`                                                         |
-| `tag` ("GoRide #1084") dan `time`, `group`            | Dibuat di aplikasi dari `platform` dan `occurred_at`                         |
-| `TransactionQuery.search` / `.category`               | `search` / `category`                                                        |
+| Aplikasi (`Transaction` / `TransactionDraft`)          | API                                                                     |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `id: Int`                                              | `id` berupa UUID (String), tipe di aplikasi perlu diubah                |
+| `amount: Long` (bersih, bertanda)                      | `signed_amount`                                                         |
+| `title`                                                | `title`                                                                 |
+| `subtitle` (catatan)                                   | `notes`                                                                 |
+| `method` (`Tunai`, `Dompet`, `QRIS`)                   | `payment_method` (`tunai`, `dompet`, `qris`)                            |
+| `tagKind` GORIDE / GRAB / MAXIM / LAINNYA (pemasukan)  | `platform` = `gojek` / `grab` / `maxim` / `lainnya`, `type` = `income`  |
+| `tagKind` BBM / PARKIR / MAKAN / LAINNYA (pengeluaran) | `category` = `bbm` / `parkir` / `makan` / `lainnya`, `type` = `expense` |
+| `ExpenseCategory` DATA / SERVIS                        | `category` = `paket_data` / `servis`                                    |
+| komisi (persen bulat di form order)                    | `commission_percent`                                                    |
+| `tag` ("GoRide #1084") dan `time`, `group`             | Dibuat di aplikasi dari `platform` dan `occurred_at`                    |
+| `TransactionQuery.search` / `.category`                | `search` / `category`                                                   |
+
+## 12. Ringkasan dasbor: `GET /transactions/summary`
+
+Semua angka dihitung dari database (`SUM` dan `COUNT`), bukan data statis. Tanggal mengikuti zona waktu WIB.
+
+| Parameter | Contoh       | Keterangan                                                                  |
+| --------- | ------------ | --------------------------------------------------------------------------- |
+| date_from | `2026-12-01` | `YYYY-MM-DD`. Tanpa parameter sama sekali, ringkasan untuk **hari ini WIB** |
+| date_to   | `2026-12-09` | `YYYY-MM-DD`. Jika hanya `date_from` diisi, ringkasan untuk satu hari itu   |
+
+**200 OK**
+
+```json
+{
+  "data": {
+    "period": { "date_from": null, "date_to": null },
+    "income_gross": 165000,
+    "commission_total": 25000,
+    "income_net": 140000,
+    "expense_total": 30000,
+    "profit": 110000,
+    "income_count": 6,
+    "expense_count": 2,
+    "fuel_cost": 25000,
+    "parking_cost": 5000,
+    "by_platform": [
+      {
+        "platform": "gojek",
+        "name": "GoRide",
+        "trips": 3,
+        "gross": 95000,
+        "net": 72000,
+        "share_percent": 57.6
+      },
+      {
+        "platform": "grab",
+        "name": "GrabBike",
+        "trips": 2,
+        "gross": 51000,
+        "net": 38000,
+        "share_percent": 30.4
+      }
+    ],
+    "by_category": [
+      { "type": "income", "category": "order", "count": 6, "total": 165000 },
+      { "type": "expense", "category": "bbm", "count": 1, "total": 25000 }
+    ]
+  }
+}
+```
+
+Rumus: `income_net = income_gross - commission_total`, `profit = income_net - expense_total`.
+`share_percent` adalah porsi pendapatan bersih platform terhadap total bersih seluruh platform.
+Galat: 400 (`date_from` atau `date_to` tidak valid), 401, 500.
+
+Belum tersedia di API ini (membutuhkan tabel shift dan kendaraan di tahap berikutnya): order batal, durasi on-bid,
+jarak tempuh, dan efisiensi km per liter.

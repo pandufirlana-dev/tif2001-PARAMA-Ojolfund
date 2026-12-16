@@ -2,6 +2,7 @@ const express = require('express');
 const verifyToken = require('../middlewares/verifyToken');
 const uploadReceipt = require('../middlewares/uploadReceipt');
 const controller = require('../controllers/transactionController');
+const summaryController = require('../controllers/summaryController');
 
 const router = express.Router();
 
@@ -9,6 +10,7 @@ const router = express.Router();
 router.use(verifyToken);
 
 router.get('/', controller.listTransactions);
+router.get('/summary', summaryController.getSummary); // harus sebelum '/:id'
 router.post('/', controller.createTransaction);
 router.get('/:id', controller.getTransaction);
 router.put('/:id', controller.updateTransaction);

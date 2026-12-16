@@ -70,6 +70,14 @@ class LedgerViewModel(private val repository: TransactionRepository) : ViewModel
     /** Transaksi terbaru tanpa filter (maksimal [RECENT_LIMIT]) untuk beranda dan rekap. */
     val transactions: StateFlow<List<Transaction>> = _transactions.asStateFlow()
 
+    private val _recentLoading = MutableStateFlow(false)
+    val recentLoading: StateFlow<Boolean> = _recentLoading.asStateFlow()
+
+    private val _recentError = MutableStateFlow<String?>(null)
+
+    /** Pesan galat saat memuat transaksi terbaru; null bila pemuatan terakhir berhasil. */
+    val recentError: StateFlow<String?> = _recentError.asStateFlow()
+
     private val _tripsToday = MutableStateFlow(0)
 
     /** Jumlah order (pemasukan) yang tercatat hari ini. */
@@ -89,12 +97,18 @@ class LedgerViewModel(private val repository: TransactionRepository) : ViewModel
 
     fun refreshRecent() {
         recentJob?.cancel()
+        _recentLoading.value = true
+        _recentError.value = null
         recentJob = viewModelScope.launch {
-            val result = repository.list(ListQuery(page = 1, limit = RECENT_LIMIT))
-            if (result is ApiResult.Success) {
-                _transactions.value = result.data.items
-                _tripsToday.value = result.data.items.count { it.isIncome && it.group.startsWith(GROUP_TODAY_PREFIX) }
+            when (val result = repository.list(ListQuery(page = 1, limit = RECENT_LIMIT))) {
+                is ApiResult.Success -> {
+                    val items = result.data.items
+                    _transactions.value = items
+                    _tripsToday.value = items.count { it.isIncome && it.group.startsWith(GROUP_TODAY_PREFIX) }
+                }
+                is ApiResult.Failure -> _recentError.value = result.message
             }
+            _recentLoading.value = false
         }
     }
 
@@ -212,6 +226,8 @@ class LedgerViewModel(private val repository: TransactionRepository) : ViewModel
         _list.value = LedgerListState()
         _filter.value = LedgerFilter()
         _transactions.value = emptyList()
+        _recentLoading.value = false
+        _recentError.value = null
         _tripsToday.value = 0
     }
 

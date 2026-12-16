@@ -18,7 +18,11 @@ app.use(express.json({ limit: '100kb' }));
 app.get('/api/v1/health', async (req, res) => {
   try {
     await pool.query('SELECT 1');
-    res.json({ status: 'ok', database: 'connected' });
+    res.json({
+      status: 'ok',
+      database: 'connected',
+      pool: { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount },
+    });
   } catch (err) {
     console.error('DB error:', err.message);
     res.status(500).json({ status: 'error', database: 'disconnected' });

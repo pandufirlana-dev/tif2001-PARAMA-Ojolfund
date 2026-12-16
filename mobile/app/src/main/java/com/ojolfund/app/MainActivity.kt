@@ -48,7 +48,11 @@ class MainActivity : ComponentActivity() {
                 onDispose {}
             }
             OjolfundTheme(darkTheme = dark) {
-                OjolFundApp(themeMode = mode, onThemeModeChange = themeViewModel::setMode)
+                OjolFundApp(
+                    themeMode = mode,
+                    onThemeModeChange = themeViewModel::setMode,
+                    sessionExpired = (application as OjolFundApplication).container.sessionExpired
+                )
             }
         }
     }

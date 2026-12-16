@@ -183,6 +183,23 @@ class LedgerViewModelTest {
     }
 
     @Test
+    fun recentFailureIsExposedThenClearedOnRetry() = runTest(dispatcher) {
+        repo.failList = "Tidak dapat terhubung ke server."
+
+        vm.refreshRecent()
+        advanceUntilIdle()
+
+        assertEquals("Tidak dapat terhubung ke server.", vm.recentError.value)
+        assertFalse(vm.recentLoading.value)
+
+        repo.failList = null
+        vm.refreshRecent()
+        advanceUntilIdle()
+
+        assertNull(vm.recentError.value)
+    }
+
+    @Test
     fun createSendsInputAndReloadsList() = runTest(dispatcher) {
         var result: SaveResult? = null
 

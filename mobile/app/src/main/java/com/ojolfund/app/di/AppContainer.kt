@@ -13,6 +13,9 @@ import com.ojolfund.app.data.repository.AuthRepository
 import com.ojolfund.app.data.repository.RemoteTransactionRepository
 import com.ojolfund.app.data.repository.TransactionRepository
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
@@ -26,12 +29,20 @@ class AppContainer(context: Context) {
 
     val themeStore: ThemeStore = DataStoreThemeStore(context)
 
+    private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /** Sinyal saat server menolak token (401), agar UI kembali ke layar Masuk. Logout biasa tidak memicunya. */
+    val sessionExpired: SharedFlow<Unit> = _sessionExpired.asSharedFlow()
+
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(
             AuthInterceptor(
                 tokenProvider = { runBlocking { tokenStore.getToken() } },
                 // Token kedaluwarsa (401 pada request bertoken): hapus sesi agar tidak dipakai lagi.
-                onSessionExpired = { runBlocking { tokenStore.clear() } }
+                onSessionExpired = {
+                    runBlocking { tokenStore.clear() }
+                    _sessionExpired.tryEmit(Unit)
+                }
             )
         )
         .apply {

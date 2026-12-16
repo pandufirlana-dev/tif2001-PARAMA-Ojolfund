@@ -15,10 +15,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +69,8 @@ import com.ojolfund.app.viewmodel.LedgerViewModel
 import com.ojolfund.app.viewmodel.OtpAuthViewModel
 import com.ojolfund.app.viewmodel.PlanViewModel
 import com.ojolfund.app.viewmodel.SaveResult
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 object Routes {
     const val WELCOME = "welcome"
@@ -101,7 +106,11 @@ object Routes {
 }
 
 @Composable
-fun OjolFundApp(themeMode: ThemeMode = ThemeMode.SYSTEM, onThemeModeChange: (ThemeMode) -> Unit = {}) {
+fun OjolFundApp(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    onThemeModeChange: (ThemeMode) -> Unit = {},
+    sessionExpired: Flow<Unit> = emptyFlow()
+) {
     val nav = rememberNavController()
     val authVm: AuthViewModel = viewModel(factory = AuthViewModel.Factory)
     val otpVm: OtpAuthViewModel = viewModel()
@@ -113,6 +122,18 @@ fun OjolFundApp(themeMode: ThemeMode = ThemeMode.SYSTEM, onThemeModeChange: (The
     val currentRoute = backStack?.destination?.route
 
     var showSplash by rememberSaveable { mutableStateOf(true) }
+
+    val context = LocalContext.current
+    LaunchedEffect(sessionExpired) {
+        sessionExpired.collect {
+            authVm.resetForm()
+            ledgerVm.clear()
+            context.toast("Sesi berakhir. Silakan masuk lagi.")
+            // Welcome tetap di bawah layar Masuk agar tombol kembali tidak menuju layar kosong.
+            nav.navigate(Routes.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
+            nav.navigate(Routes.LOGIN)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         AppScaffold(nav, authVm, otpVm, ledgerVm, planVm, communityVm, currentRoute, themeMode, onThemeModeChange)
@@ -156,6 +177,8 @@ private fun AppScaffold(
             startDestination = Routes.WELCOME,
             modifier = Modifier
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .imePadding()
                 .background(OjolColors.Canvas),
             enterTransition = { screenEnter() },
             exitTransition = { screenExit() },

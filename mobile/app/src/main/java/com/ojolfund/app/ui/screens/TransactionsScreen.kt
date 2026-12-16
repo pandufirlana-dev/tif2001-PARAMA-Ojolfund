@@ -357,11 +357,15 @@ private fun RecapBox(
     ) {
         Text(label, style = OjolText.LabelSm.copy(fontSize = 11.sp), color = OjolColors.TextPrimary, maxLines = 1)
         Spacer(Modifier.height(4.dp))
+        // Perkecil huruf sampai nominal muat (layar sempit atau font sistem besar).
+        var fontSize by remember(value) { mutableStateOf(17.sp) }
         Text(
             value,
-            style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold, fontSize = 17.sp),
+            style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold, fontSize = fontSize),
             color = valueColor,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            onTextLayout = { if (it.hasVisualOverflow && fontSize.value > 10f) fontSize *= 0.9f }
         )
         Text(
             caption,

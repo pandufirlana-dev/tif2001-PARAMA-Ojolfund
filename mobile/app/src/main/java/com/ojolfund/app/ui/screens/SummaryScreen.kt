@@ -25,22 +25,16 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Percent
+import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,44 +45,41 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ojolfund.app.data.DaySummary
-import com.ojolfund.app.data.SummaryData
 import com.ojolfund.app.data.formatDecimal
 import com.ojolfund.app.data.formatRupiah
+import com.ojolfund.app.ui.components.AnimatedEmptyState
 import com.ojolfund.app.ui.components.DetailHeader
+import com.ojolfund.app.ui.components.ErrorState
 import com.ojolfund.app.ui.components.IconBox
 import com.ojolfund.app.ui.components.OjolCard
 import com.ojolfund.app.ui.components.Pill
-import com.ojolfund.app.ui.components.PrimaryButton
-import com.ojolfund.app.ui.components.ProgressLine
+import com.ojolfund.app.ui.components.ShimmerBox
 import com.ojolfund.app.ui.components.SoftButton
 import com.ojolfund.app.ui.components.growX
 import com.ojolfund.app.ui.components.rememberGrow
 import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
+import com.ojolfund.app.viewmodel.SummaryViewModel
 
-/** Ringkasan Harian: untung bersih, kontribusi platform, beban operasional, dan shift. */
+/** Ringkasan Harian: untung bersih, kontribusi platform, dan beban operasional dari GET /transactions/summary. */
 @Composable
-fun SummaryScreen(onBack: () -> Unit, onSeeTransactions: () -> Unit) {
+fun SummaryScreen(
+    onBack: () -> Unit,
+    onSeeTransactions: () -> Unit,
+    vm: SummaryViewModel = viewModel(factory = SummaryViewModel.Factory)
+) {
     val context = LocalContext.current
-    var dayIndex by rememberSaveable { mutableIntStateOf(0) }
-    val days = SummaryData.days
-    val day = days[dayIndex]
+    val state by vm.state.collectAsState()
+    val day = state.summary
 
     Column(Modifier.fillMaxSize().background(OjolColors.Canvas)) {
         DetailHeader(
             title = "Ringkasan Harian",
             subtitle = "Laporan Performa & Buku Kas Harian",
-            onBack = onBack,
-            trailing = {
-                IconBox(
-                    Icons.Filled.CalendarMonth,
-                    size = 40.dp,
-                    radius = 20.dp,
-                    modifier = Modifier.clickable { context.toast("Pemilih tanggal (demo)") }
-                )
-            }
+            onBack = onBack
         )
 
         Column(
@@ -99,95 +90,117 @@ fun SummaryScreen(onBack: () -> Unit, onSeeTransactions: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             DateSelector(
-                label = day.dateLabel,
-                isToday = day.isToday,
-                canPrev = dayIndex < days.lastIndex,
-                canNext = dayIndex > 0,
-                onPrev = { dayIndex += 1 },
-                onNext = { dayIndex -= 1 }
+                label = state.dateLabel,
+                isToday = state.isToday,
+                canPrev = true,
+                canNext = !state.isToday,
+                onPrev = vm::previousDay,
+                onNext = vm::nextDay
             )
 
-            NetHeroCard(day)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MiniStat(
-                    icon = Icons.Filled.CheckCircle,
-                    label = "Order Selesai",
-                    value = "${day.orders} Trip",
-                    note = "${day.cancelled} Batal" + if (day.cancelled == 0) " (100% Tupo)" else "",
-                    modifier = Modifier.weight(1f)
-                )
-                MiniStat(
+            when {
+                state.loading -> SummarySkeleton()
+                state.error != null -> ErrorState(message = state.error.orEmpty(), onRetry = vm::retry)
+                day == null || day.isEmpty -> AnimatedEmptyState(
                     icon = Icons.Filled.Payments,
-                    label = "Rata-rata Bersih",
-                    value = formatRupiah(day.avgNetPerTrip),
-                    note = "per trip terselesaikan",
-                    modifier = Modifier.weight(1f)
+                    title = "Belum ada catatan",
+                    subtitle = "Belum ada order atau pengeluaran pada ${state.dateLabel}.",
+                    modifier = Modifier.fillMaxWidth().testTag("summary_empty")
                 )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                MiniStat(
-                    icon = Icons.Filled.Schedule,
-                    label = "Durasi On-Bid",
-                    value = "%02dj : %02dm".format(day.onBidMinutes / 60, day.onBidMinutes % 60),
-                    note = "Efektif di jalan",
-                    modifier = Modifier.weight(1f)
-                )
-                MiniStat(
-                    icon = Icons.Filled.Speed,
-                    label = "Cuan per Jam",
-                    value = formatRupiah(day.netPerHour),
-                    note = "Produktif ⭐",
-                    noteColor = OjolColors.Primary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            PlatformCard(day)
-            OperationalCard(day)
-            ShiftCard(day)
-
-            PrimaryButton(
-                text = "Unduh Laporan Harian (PDF / Struk)",
-                onClick = { context.toast("Laporan PDF disiapkan (demo)") },
-                leadingIcon = Icons.Filled.Download,
-                modifier = Modifier.testTag("summary_download")
-            )
-            SoftButton(
-                text = "Bagikan Rekap Cuan ke Komunitas",
-                onClick = { shareText(context, shareMessage(day)) },
-                leadingIcon = Icons.Filled.Share,
-                bg = OjolColors.AquaSoft,
-                fg = OjolColors.PrimaryDeep,
-                modifier = Modifier.fillMaxWidth().testTag("summary_share")
-            )
-            Row(
-                Modifier.fillMaxWidth().clickable(onClick = onSeeTransactions).padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Lihat Semua ${day.orders} Transaksi ${if (day.isToday) "Hari Ini" else "Hari Itu"}",
-                    style = OjolText.LabelLg,
-                    color = OjolColors.Primary
-                )
-                Spacer(Modifier.width(6.dp))
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = null,
-                    tint = OjolColors.Primary,
-                    modifier = Modifier.size(18.dp)
+                else -> SummaryContent(
+                    day = day,
+                    onShare = { shareText(context, shareMessage(state.dateLabel, day)) },
+                    onSeeTransactions = onSeeTransactions
                 )
             }
         }
     }
 }
 
-private fun shareMessage(day: DaySummary): String = "Rekap cuan ${day.dateLabel} (OjoLFund)\n" +
+@Composable
+private fun SummaryContent(day: DaySummary, onShare: () -> Unit, onSeeTransactions: () -> Unit) {
+    NetHeroCard(day)
+
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MiniStat(
+            icon = Icons.Filled.CheckCircle,
+            label = "Order Selesai",
+            value = "${day.orders} Trip",
+            note = "pesanan tercatat",
+            modifier = Modifier.weight(1f)
+        )
+        MiniStat(
+            icon = Icons.Filled.Payments,
+            label = "Rata-rata Bersih",
+            value = formatRupiah(day.avgNetPerTrip),
+            note = "per trip terselesaikan",
+            modifier = Modifier.weight(1f)
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        MiniStat(
+            icon = Icons.Filled.Percent,
+            label = "Komisi Aplikasi",
+            value = formatRupiah(day.commission),
+            note = formatDecimal(day.commissionPct, 1) + "% dari kotor",
+            modifier = Modifier.weight(1f)
+        )
+        MiniStat(
+            icon = Icons.Filled.Receipt,
+            label = "Pengeluaran",
+            value = "${day.expenseCount} Catatan",
+            note = formatRupiah(day.operational) + " total",
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    if (day.platforms.isNotEmpty()) PlatformCard(day)
+    if (day.operational > 0) OperationalCard(day)
+
+    SoftButton(
+        text = "Bagikan Rekap Cuan ke Komunitas",
+        onClick = onShare,
+        leadingIcon = Icons.Filled.Share,
+        bg = OjolColors.AquaSoft,
+        fg = OjolColors.PrimaryDeep,
+        modifier = Modifier.fillMaxWidth().testTag("summary_share")
+    )
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onSeeTransactions).padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            "Lihat Semua Transaksi",
+            style = OjolText.LabelLg,
+            color = OjolColors.Primary
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.ArrowForward,
+            contentDescription = null,
+            tint = OjolColors.Primary,
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
+private fun SummarySkeleton() {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.testTag("summary_loading")) {
+        ShimmerBox(Modifier.fillMaxWidth().height(180.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ShimmerBox(Modifier.weight(1f).height(88.dp))
+            ShimmerBox(Modifier.weight(1f).height(88.dp))
+        }
+        ShimmerBox(Modifier.fillMaxWidth().height(160.dp))
+    }
+}
+
+private fun shareMessage(dateLabel: String, day: DaySummary): String = "Rekap cuan $dateLabel (OjoLFund)\n" +
     "Untung bersih: ${formatRupiah(day.net)} dari ${day.orders} trip\n" +
     "Kotor ${formatRupiah(day.gross)} • Komisi ${formatRupiah(day.commission)} • " +
-    "Operasional ${formatRupiah(day.operational)}\n" +
-    "Cuan/jam: ${formatRupiah(day.netPerHour)}"
+    "Operasional ${formatRupiah(day.operational)}"
 
 private fun shareText(context: android.content.Context, text: String) {
     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -265,13 +278,6 @@ private fun NetHeroCard(day: DaySummary) {
                 color = OjolColors.TextVariant,
                 modifier = Modifier.weight(1f)
             )
-            val delta = day.targetPct - 100
-            Pill(
-                text = (if (delta >= 0) "+" else "") + "$delta% Target",
-                bg = OjolColors.Aqua,
-                fg = OjolColors.PrimaryDeep,
-                icon = Icons.Filled.TrendingUp
-            )
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -280,17 +286,6 @@ private fun NetHeroCard(day: DaySummary) {
             color = OjolColors.Primary,
             modifier = Modifier.testTag("summary_net")
         )
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                "Target Harian: ${formatRupiah(day.dailyTarget)}",
-                style = OjolText.BodySm,
-                color = OjolColors.TextVariant
-            )
-            Text("Tercapai ${day.targetPct}%", style = OjolText.LabelMd, color = OjolColors.Primary)
-        }
-        Spacer(Modifier.height(6.dp))
-        ProgressLine(progress = day.targetPct / 100f, color = OjolColors.Primary)
         Spacer(Modifier.height(14.dp))
 
         Row(
@@ -311,7 +306,7 @@ private fun NetHeroCard(day: DaySummary) {
                 OjolColors.ExpenseText
             )
             Text("–", color = OjolColors.TextSecondary)
-            EquationPart("Operasional", compact(day.operational), "BBM+Parkir", OjolColors.ExpenseText)
+            EquationPart("Operasional", compact(day.operational), "Pengeluaran", OjolColors.ExpenseText)
             Text("=", color = OjolColors.TextSecondary)
             EquationPart("Bersih", compact(day.net), "Kantong", OjolColors.Primary)
         }
@@ -432,40 +427,11 @@ private fun OperationalCard(day: DaySummary) {
             Text(formatRupiah(-day.operational), style = OjolText.TitleMd, color = OjolColors.ExpenseText)
         }
         Spacer(Modifier.height(8.dp))
-        ExpenseLine(day.fuelNote, -day.fuelCost)
-        ExpenseLine(day.parkingNote, -day.parkingCost)
-        Spacer(Modifier.height(8.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(OjolColors.GrayBox)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconBox(Icons.Filled.TwoWheeler, size = 36.dp, radius = 18.dp, iconSize = 20.dp)
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Jarak Tempuh Shift", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-                Text(
-                    "Total ${formatDecimal(day.distanceKm, 1)} km narik",
-                    style = OjolText.BodySm,
-                    color = OjolColors.TextVariant
-                )
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text("${formatDecimal(day.kmPerLiter, 1)} km/L", style = OjolText.TitleMd, color = OjolColors.Primary)
-                Text(
-                    if (day.kmPerLiter >= EFFICIENT_KM_PER_LITER) "Konsumsi Sangat Irit" else "Konsumsi Normal",
-                    style = OjolText.BodySm,
-                    color = OjolColors.TextVariant
-                )
-            }
-        }
+        if (day.fuelCost > 0) ExpenseLine("BBM", -day.fuelCost)
+        if (day.parkingCost > 0) ExpenseLine("Parkir", -day.parkingCost)
+        if (day.otherCost > 0) ExpenseLine("Makan & lainnya", -day.otherCost)
     }
 }
-
-private const val EFFICIENT_KM_PER_LITER = 40.0
 
 @Composable
 private fun ExpenseLine(label: String, amount: Long) {
@@ -475,74 +441,5 @@ private fun ExpenseLine(label: String, amount: Long) {
     ) {
         Text(label, style = OjolText.BodyMd, color = OjolColors.TextPrimary, modifier = Modifier.weight(1f))
         Text(formatRupiah(amount), style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-    }
-}
-
-@Composable
-private fun ShiftCard(day: DaySummary) {
-    OjolCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Filled.Schedule,
-                contentDescription = null,
-                tint = OjolColors.TextPrimary,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Shift & Waktu Istirahat",
-                style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.weight(1f)
-            )
-            Pill(day.shiftName, bg = OjolColors.GrayBox2, fg = OjolColors.TextVariant)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TimeBox("Jam Mulai", day.shiftStart, "WIB", Modifier.weight(1f))
-            TimeBox("Selesai", day.shiftEnd, "WIB", Modifier.weight(1f))
-            TimeBox("Istirahat", day.restLabel, day.restPlace, Modifier.weight(1f), OjolColors.Primary)
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(OjolColors.GrayBox)
-                .padding(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(
-                Icons.Filled.Edit,
-                contentDescription = null,
-                tint = OjolColors.TextVariant,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text("Catatan Harian Anda:", style = OjolText.LabelMd, color = OjolColors.TextPrimary)
-                Text("\"${day.note}\"", style = OjolText.BodyMd, color = OjolColors.TextVariant)
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimeBox(
-    label: String,
-    value: String,
-    note: String,
-    modifier: Modifier = Modifier,
-    valueColor: Color = OjolColors.TextPrimary
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(OjolColors.GrayBox)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(label, style = OjolText.BodySm, color = OjolColors.TextVariant)
-        Text(value, style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold), color = valueColor)
-        Text(note, style = OjolText.BodySm.copy(fontSize = 10.sp), color = OjolColors.TextVariant)
     }
 }

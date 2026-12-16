@@ -1,5 +1,6 @@
 package com.ojolfund.app.viewmodel
 
+import com.ojolfund.app.data.DaySummary
 import com.ojolfund.app.data.ListQuery
 import com.ojolfund.app.data.TagKind
 import com.ojolfund.app.data.Transaction
@@ -70,6 +71,8 @@ private class FakeRepository : TransactionRepository {
         updated += id to input
         return ApiResult.Success(sample(id))
     }
+
+    override suspend fun summary(date: String): ApiResult<DaySummary> = ApiResult.Failure("tidak dipakai")
 
     override suspend fun delete(id: String): ApiResult<Unit> {
         failWrite?.let { return ApiResult.Failure(it) }

@@ -2,6 +2,7 @@ package com.ojolfund.app.data.repository
 
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
+import com.ojolfund.app.data.DaySummary
 import com.ojolfund.app.data.ListQuery
 import com.ojolfund.app.data.Transaction
 import com.ojolfund.app.data.TransactionInput
@@ -12,6 +13,7 @@ import com.ojolfund.app.data.remote.TransactionApiService
 import com.ojolfund.app.data.remote.dto.ErrorResponse
 import com.ojolfund.app.data.remote.dto.TransactionRequest
 import com.ojolfund.app.data.remote.dto.TransactionResponse
+import com.ojolfund.app.data.toDaySummary
 import com.ojolfund.app.data.toTransaction
 import java.io.IOException
 import okhttp3.MediaType.Companion.toMediaType
@@ -39,6 +41,9 @@ interface TransactionRepository {
     suspend fun delete(id: String): ApiResult<Unit>
 
     suspend fun uploadReceipt(id: String, file: ReceiptFile): ApiResult<Transaction>
+
+    /** Ringkasan satu hari; [date] berformat `yyyy-MM-dd` (hari WIB). */
+    suspend fun summary(date: String): ApiResult<DaySummary>
 }
 
 class RemoteTransactionRepository(
@@ -99,6 +104,16 @@ class RemoteTransactionRepository(
             file.bytes.toRequestBody(file.mimeType.toMediaType())
         )
         toTransactionResult(api.uploadReceipt(id, part))
+    }
+
+    override suspend fun summary(date: String): ApiResult<DaySummary> = safeCall {
+        val response = api.summary(dateFrom = date)
+        val body = response.body()
+        if (response.isSuccessful && body != null) {
+            ApiResult.Success(body.data.toDaySummary())
+        } else {
+            ApiResult.Failure(errorMessage(response), response.code())
+        }
     }
 
     private fun toTransactionResult(response: Response<TransactionResponse>): ApiResult<Transaction> {
@@ -163,4 +178,6 @@ object EmptyTransactionRepository : TransactionRepository {
 
     override suspend fun uploadReceipt(id: String, file: ReceiptFile): ApiResult<Transaction> =
         ApiResult.Failure("Pratinjau")
+
+    override suspend fun summary(date: String): ApiResult<DaySummary> = ApiResult.Failure("Pratinjau")
 }

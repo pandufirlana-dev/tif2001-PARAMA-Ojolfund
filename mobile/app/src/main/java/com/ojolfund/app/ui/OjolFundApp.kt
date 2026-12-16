@@ -1,5 +1,6 @@
 package com.ojolfund.app.ui
 
+import android.content.Context
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -25,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -37,6 +39,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ojolfund.app.data.local.ThemeMode
 import com.ojolfund.app.ui.components.OjolBottomBar
+import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.screens.AddExpenseScreen
 import com.ojolfund.app.ui.screens.AddOrderScreen
 import com.ojolfund.app.ui.screens.CommunityChatScreen
@@ -53,8 +56,6 @@ import com.ojolfund.app.ui.screens.ShiftScreen
 import com.ojolfund.app.ui.screens.SplashScreen
 import com.ojolfund.app.ui.screens.SummaryScreen
 import com.ojolfund.app.ui.screens.TargetScreen
-import com.ojolfund.app.ui.screens.TransactionDetailScreen
-import com.ojolfund.app.ui.screens.TransactionFormScreen
 import com.ojolfund.app.ui.screens.TransactionsScreen
 import com.ojolfund.app.ui.screens.VehicleScreen
 import com.ojolfund.app.ui.screens.WelcomeScreen
@@ -64,6 +65,7 @@ import com.ojolfund.app.viewmodel.CommunityViewModel
 import com.ojolfund.app.viewmodel.LedgerViewModel
 import com.ojolfund.app.viewmodel.OtpAuthViewModel
 import com.ojolfund.app.viewmodel.PlanViewModel
+import com.ojolfund.app.viewmodel.SaveResult
 
 object Routes {
     const val WELCOME = "welcome"
@@ -88,9 +90,9 @@ object Routes {
     const val TRANSACTION_EDIT = "transaction_edit/{id}"
     const val TRANSACTION_DETAIL = "transaction_detail/{id}"
 
-    fun transactionEdit(id: Int) = "transaction_edit/$id"
+    fun transactionEdit(id: String) = "transaction_edit/$id"
 
-    fun transactionDetail(id: Int) = "transaction_detail/$id"
+    fun transactionDetail(id: String) = "transaction_detail/$id"
 
     val mainTabs = setOf(HOME, TRANSACTIONS, SHIFT, VEHICLE, PROFILE)
 
@@ -103,7 +105,7 @@ fun OjolFundApp(themeMode: ThemeMode = ThemeMode.SYSTEM, onThemeModeChange: (The
     val nav = rememberNavController()
     val authVm: AuthViewModel = viewModel(factory = AuthViewModel.Factory)
     val otpVm: OtpAuthViewModel = viewModel()
-    val ledgerVm: LedgerViewModel = viewModel()
+    val ledgerVm: LedgerViewModel = viewModel(factory = LedgerViewModel.Factory)
     val planVm: PlanViewModel = viewModel()
     val communityVm: CommunityViewModel = viewModel()
 
@@ -140,6 +142,7 @@ private fun AppScaffold(
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit
 ) {
+    val context = LocalContext.current
     Scaffold(
         containerColor = OjolColors.Canvas,
         bottomBar = {
@@ -237,45 +240,26 @@ private fun AppScaffold(
                 )
             }
             composable(Routes.TRANSACTION_FORM) {
-                TransactionFormScreen(
-                    initial = null,
-                    onBack = { nav.popBackStack() },
-                    onSave = { draft ->
-                        ledgerVm.addTransaction(draft)
-                        nav.popBackStack()
-                    }
-                )
+                TransactionFormRoute(ledgerVm = ledgerVm, editId = null, onBack = { nav.popBackStack() })
             }
             composable(
                 route = Routes.TRANSACTION_DETAIL,
-                arguments = listOf(navArgument("id") { type = NavType.IntType })
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
             ) { entry ->
-                val id = entry.arguments?.getInt("id") ?: -1
-                val all by ledgerVm.transactions.collectAsState()
-                TransactionDetailScreen(
-                    transaction = all.firstOrNull { it.id == id },
+                val id = entry.arguments?.getString("id").orEmpty()
+                TransactionDetailRoute(
+                    ledgerVm = ledgerVm,
+                    id = id,
                     onBack = { nav.popBackStack() },
-                    onEdit = { nav.navigate(Routes.transactionEdit(id)) },
-                    onDelete = {
-                        ledgerVm.deleteTransaction(id)
-                        nav.popBackStack()
-                    }
+                    onEdit = { nav.navigate(Routes.transactionEdit(id)) }
                 )
             }
             composable(
                 route = Routes.TRANSACTION_EDIT,
-                arguments = listOf(navArgument("id") { type = NavType.IntType })
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
             ) { entry ->
-                val id = entry.arguments?.getInt("id") ?: -1
-                val all by ledgerVm.transactions.collectAsState()
-                TransactionFormScreen(
-                    initial = all.firstOrNull { it.id == id },
-                    onBack = { nav.popBackStack() },
-                    onSave = { draft ->
-                        ledgerVm.updateTransaction(id, draft)
-                        nav.popBackStack()
-                    }
-                )
+                val id = entry.arguments?.getString("id").orEmpty()
+                TransactionFormRoute(ledgerVm = ledgerVm, editId = id, onBack = { nav.popBackStack() })
             }
             composable(Routes.SHIFT) {
                 ShiftScreen(onProfile = { nav.navigateTab(Routes.PROFILE) })
@@ -292,6 +276,7 @@ private fun AppScaffold(
                     onThemeModeChange = onThemeModeChange,
                     onLogout = {
                         authVm.logout()
+                        ledgerVm.clear()
                         nav.navigate(Routes.WELCOME) {
                             popUpTo(nav.graph.id) { inclusive = true }
                         }
@@ -302,7 +287,7 @@ private fun AppScaffold(
                 AddExpenseScreen(
                     onBack = { nav.popBackStack() },
                     onSave = { amount, category, note ->
-                        ledgerVm.addExpense(amount, category, note)
+                        ledgerVm.addExpense(amount, category, note) { it.toastIfFailed(context) }
                         nav.popBackStack()
                     }
                 )
@@ -313,7 +298,7 @@ private fun AppScaffold(
                     tripsToday = trips,
                     onBack = { nav.popBackStack() },
                     onSave = { platform, gross, pct, route, method, note ->
-                        ledgerVm.addOrder(platform, gross, pct, route, method, note)
+                        ledgerVm.addOrder(platform, gross, pct, route, method, note) { it.toastIfFailed(context) }
                         nav.popBackStack()
                     }
                 )
@@ -322,7 +307,7 @@ private fun AppScaffold(
                 FuelScreen(
                     onBack = { nav.popBackStack() },
                     onSave = { label, liters, amount, method, station ->
-                        ledgerVm.addFuel(label, liters, amount, method, station)
+                        ledgerVm.addFuel(label, liters, amount, method, station) { it.toastIfFailed(context) }
                     },
                     onDone = { nav.popBackStack() }
                 )
@@ -396,5 +381,13 @@ private fun NavHostController.navigateToMain() {
     navigate(Routes.HOME) {
         popUpTo(graph.id) { inclusive = true }
         launchSingleTop = true
+    }
+}
+
+/** Pencatatan cepat (order, pengeluaran, BBM) menutup layar lebih dulu, jadi galat server dikabarkan lewat toast. */
+private fun SaveResult.toastIfFailed(context: Context) {
+    when (this) {
+        is SaveResult.Failure -> context.toast("Gagal menyimpan: $message")
+        is SaveResult.Success -> notice?.let { context.toast(it) }
     }
 }

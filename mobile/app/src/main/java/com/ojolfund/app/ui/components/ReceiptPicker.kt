@@ -35,9 +35,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ojolfund.app.data.ReceiptError
+import com.ojolfund.app.data.repository.ReceiptFile
 import com.ojolfund.app.data.validateReceipt
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -45,8 +47,8 @@ private const val PREVIEW_MAX_PX = 720
 
 /**
  * Pemilih foto struk lewat Photo Picker sistem (tanpa izin penyimpanan). Foto divalidasi tipe dan ukurannya
- * sebelum diterima. Foto belum diunggah ke cloud: unggahan menunggu endpoint dari backend, jadi [uri] hanya
- * disimpan sementara di layar form.
+ * sebelum diterima. [uri] disimpan sementara di layar form; fotonya diunggah ke cloud storage saat transaksi
+ * disimpan (lihat [readReceiptFile] dan LedgerViewModel).
  */
 @Composable
 fun ReceiptPicker(uri: Uri?, onPicked: (Uri?) -> Unit, modifier: Modifier = Modifier) {
@@ -75,7 +77,7 @@ fun ReceiptPicker(uri: Uri?, onPicked: (Uri?) -> Unit, modifier: Modifier = Modi
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Foto struk (opsional)", style = OjolText.TitleMd, color = OjolColors.TextPrimary)
                     Text(
-                        "JPG, PNG, atau WebP, maksimal 2 MB. Belum diunggah ke cloud.",
+                        "JPG, PNG, atau WebP, maksimal 2 MB. Diunggah ke cloud saat transaksi disimpan.",
                         style = OjolText.BodyMd,
                         color = OjolColors.TextVariant
                     )
@@ -126,3 +128,20 @@ private fun decodePreview(context: Context, uri: Uri): ImageBitmap? = runCatchin
     val options = BitmapFactory.Options().apply { inSampleSize = sample }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }?.asImageBitmap()
 }.getOrNull()
+
+/** Membaca foto terpilih ke memori untuk diunggah; null bila berkas tidak bisa dibaca. */
+suspend fun readReceiptFile(context: Context, uri: Uri): ReceiptFile? = withContext(Dispatchers.IO) {
+    try {
+        val mime = context.contentResolver.getType(uri)
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        if (mime == null || bytes == null) null else ReceiptFile(bytes, mime, "struk.${extensionOf(mime)}")
+    } catch (_: IOException) {
+        null
+    }
+}
+
+private fun extensionOf(mime: String): String = when (mime.lowercase()) {
+    "image/png" -> "png"
+    "image/webp" -> "webp"
+    else -> "jpg"
+}

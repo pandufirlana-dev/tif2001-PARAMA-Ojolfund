@@ -26,10 +26,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -38,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,17 +53,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ojolfund.app.data.GROUP_TODAY_PREFIX
 import com.ojolfund.app.data.SEARCH_DEBOUNCE_MS
-import com.ojolfund.app.data.SampleData
 import com.ojolfund.app.data.TagKind
 import com.ojolfund.app.data.Transaction
 import com.ojolfund.app.data.TypeFilter
 import com.ojolfund.app.data.categoryLabel
-import com.ojolfund.app.data.filterTransactions
 import com.ojolfund.app.data.formatNumber
 import com.ojolfund.app.data.formatRupiah
 import com.ojolfund.app.data.summarize
-import com.ojolfund.app.data.upToPage
 import com.ojolfund.app.ui.components.AnimatedEmptyState
 import com.ojolfund.app.ui.components.ChoiceChip
 import com.ojolfund.app.ui.components.ErrorState
@@ -78,7 +73,6 @@ import com.ojolfund.app.ui.components.ShimmerBox
 import com.ojolfund.app.ui.components.SoftButton
 import com.ojolfund.app.ui.components.StaggerIn
 import com.ojolfund.app.ui.components.TagIcon
-import com.ojolfund.app.ui.components.rememberSkeletonLoading
 import com.ojolfund.app.ui.components.tagStyle
 import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.theme.OjolColors
@@ -87,42 +81,33 @@ import com.ojolfund.app.viewmodel.LedgerViewModel
 import kotlinx.coroutines.delay
 
 /**
- * Daftar transaksi dengan pencarian (debounce 300 ms), filter jenis dan kategori, serta "Muat lebih banyak".
- * Penyaringan dan halaman masih di sisi klien karena data di memori; aturannya dipisah di TransactionQuery.kt agar
- * saat endpoint server siap, parameter search, category, page, dan limit tinggal dikirim ke API.
- * [errorMessage] diisi saat pemuatan dari server gagal; sementara selalu null karena data masih lokal.
+ * Daftar transaksi dari API dengan pencarian (debounce 300 ms), filter jenis dan kategori, serta "Muat lebih banyak".
+ * Pencarian, filter, dan paginasi dijalankan server (parameter search, type, category, page, limit); layar hanya
+ * mengirim filter lewat [LedgerViewModel] dan menampilkan halaman yang sudah dimuat.
+ * Rekap memakai transaksi terbaru (maksimal 50) yang dimuat tanpa filter.
  */
 @Composable
 fun TransactionsScreen(
     ledgerVm: LedgerViewModel,
     onAddTransaction: () -> Unit,
-    onOpenTransaction: (Int) -> Unit,
-    onProfile: () -> Unit,
-    errorMessage: String? = null,
-    onRetry: () -> Unit = {}
+    onOpenTransaction: (String) -> Unit,
+    onProfile: () -> Unit
 ) {
     val context = LocalContext.current
-    val loading = rememberSkeletonLoading("transactions")
+    val listState by ledgerVm.list.collectAsState()
+    val filterState by ledgerVm.filter.collectAsState()
     val all by ledgerVm.transactions.collectAsState()
-    var filter by remember { mutableIntStateOf(0) } // 0 semua, 1 pendapatan, 2 pengeluaran
-    var category by remember { mutableStateOf<TagKind?>(null) }
-    var query by remember { mutableStateOf("") }
-    var keyword by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf(filterState.search) }
+    LaunchedEffect(Unit) { ledgerVm.refresh() }
     LaunchedEffect(query) {
         delay(SEARCH_DEBOUNCE_MS)
-        keyword = query.trim()
+        ledgerVm.setSearch(query)
     }
-    var page by remember(filter, category, keyword) { mutableIntStateOf(1) }
 
-    val typeFilter = when (filter) {
-        1 -> TypeFilter.INCOME
-        2 -> TypeFilter.EXPENSE
-        else -> TypeFilter.ALL
-    }
-    val matched = all.filterTransactions(typeFilter, category, keyword)
-    val shown = matched.upToPage(page)
+    val shown = listState.items
     val grouped = shown.groupBy { it.group }
     val summary = all.summarize()
+    val keyword = filterState.search
 
     Column(Modifier.fillMaxSize().background(OjolColors.Canvas)) {
         OjolTopBar(
@@ -131,7 +116,7 @@ fun TransactionsScreen(
             onAvatar = onProfile
         )
 
-        OjolRefreshBox(Modifier.weight(1f), onRefreshed = { context.toast("Data tersinkron") }) {
+        OjolRefreshBox(Modifier.weight(1f), onRefreshed = { ledgerVm.refresh() }) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -139,7 +124,7 @@ fun TransactionsScreen(
                     .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Judul halaman dan filter bulan
+                // Judul
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
@@ -149,32 +134,9 @@ fun TransactionsScreen(
                         )
                         Text("Buku kas harian multi-platform", style = OjolText.BodyMd, color = OjolColors.TextVariant)
                     }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(OjolColors.GrayBox2)
-                            .clickable { context.toast("Filter bulan (demo): Okt 2024") }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            Icons.Filled.CalendarMonth,
-                            contentDescription = null,
-                            tint = OjolColors.PrimaryDeep,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text("Okt 2024", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-                        Icon(
-                            Icons.Filled.ExpandMore,
-                            contentDescription = null,
-                            tint = OjolColors.TextVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
 
-                // Rekap bulan ini
+                // Rekap transaksi terbaru
                 OjolCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), padding = 14.dp) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -198,7 +160,7 @@ fun TransactionsScreen(
                             )
                         }
                         Pill(
-                            "${all.size} transaksi",
+                            "${all.size} terbaru",
                             bg = OjolColors.Aqua,
                             fg = OjolColors.PrimaryDeep,
                             textSize = 11.sp
@@ -241,9 +203,13 @@ fun TransactionsScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    FilterChipItem("Semua (${all.size})", filter == 0) { filter = 0 }
-                    FilterChipItem("Pendapatan (${summary.incomeCount})", filter == 1) { filter = 1 }
-                    FilterChipItem("Pengeluaran (${summary.expenseCount})", filter == 2) { filter = 2 }
+                    FilterChipItem("Semua", filterState.type == TypeFilter.ALL) { ledgerVm.setType(TypeFilter.ALL) }
+                    FilterChipItem("Pendapatan", filterState.type == TypeFilter.INCOME) {
+                        ledgerVm.setType(TypeFilter.INCOME)
+                    }
+                    FilterChipItem("Pengeluaran", filterState.type == TypeFilter.EXPENSE) {
+                        ledgerVm.setType(TypeFilter.EXPENSE)
+                    }
                 }
 
                 // Chip filter kategori
@@ -251,36 +217,52 @@ fun TransactionsScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ChoiceChip("Semua kategori", selected = category == null, onClick = { category = null })
+                    ChoiceChip(
+                        "Semua kategori",
+                        selected = filterState.category == null,
+                        onClick = { ledgerVm.setCategory(null) }
+                    )
                     categoryFilters.forEach { kind ->
-                        ChoiceChip(kind.categoryLabel, selected = category == kind, onClick = { category = kind })
+                        ChoiceChip(
+                            kind.categoryLabel,
+                            selected = filterState.category == kind,
+                            onClick = { ledgerVm.setCategory(kind) }
+                        )
                     }
                 }
 
                 // Daftar per hari: memuat, galat, atau isi
-                if (errorMessage != null) {
-                    ErrorState(message = errorMessage, onRetry = onRetry)
-                } else if (loading) {
+                if (listState.error != null && shown.isEmpty()) {
+                    ErrorState(message = listState.error.orEmpty(), onRetry = { ledgerVm.refresh() })
+                } else if (listState.loading) {
                     repeat(5) { ShimmerBox(Modifier.fillMaxWidth().height(72.dp), RoundedCornerShape(16.dp)) }
                 } else {
+                    listState.error?.let { Text(it, style = OjolText.BodySm, color = OjolColors.ExpenseText) }
                     grouped.forEach { (group, items) ->
-                        GroupHeader(group, matched.filter { it.group == group }.sumOf { it.amount })
+                        GroupHeader(group, items.sumOf { it.amount })
                         items.forEachIndexed { index, tx ->
                             StaggerIn(index) {
                                 TransactionCard(tx, onClick = { onOpenTransaction(tx.id) })
                             }
                         }
                     }
-                    if (matched.size > shown.size) {
+                    listState.moreError?.let {
+                        Text(it, style = OjolText.BodySm, color = OjolColors.ExpenseText)
+                    }
+                    if (listState.hasMore) {
                         SoftButton(
-                            text = "Muat lebih banyak (${matched.size - shown.size} lagi)",
-                            onClick = { page += 1 },
+                            text = if (listState.loadingMore) {
+                                "Memuat..."
+                            } else {
+                                "Muat lebih banyak (${listState.totalRows - shown.size} lagi)"
+                            },
+                            onClick = { ledgerVm.loadMore() },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
 
-                if (errorMessage == null && !loading && shown.isEmpty()) {
+                if (listState.error == null && !listState.loading && shown.isEmpty()) {
                     AnimatedEmptyState(
                         icon = Icons.Filled.Receipt,
                         title = "Belum ada transaksi",
@@ -471,7 +453,7 @@ private fun FilterChipItem(text: String, selected: Boolean, onClick: () -> Unit)
 @Composable
 private fun GroupHeader(group: String, netAmount: Long) {
     val net = "Bersih: ${formatRupiah(netAmount, withSign = true)}"
-    val isToday = group == SampleData.GROUP_TODAY
+    val isToday = group.startsWith(GROUP_TODAY_PREFIX)
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,

@@ -40,8 +40,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,9 +56,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ojolfund.app.data.Transaction
 import com.ojolfund.app.data.formatRupiah
+import com.ojolfund.app.data.repository.EmptyTransactionRepository
 import com.ojolfund.app.ui.components.CountUpText
 import com.ojolfund.app.ui.components.IconBox
 import com.ojolfund.app.ui.components.OjolCard
@@ -91,6 +93,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val transactions by ledgerVm.transactions.collectAsState()
     val loading = rememberSkeletonLoading("home")
+    LaunchedEffect(Unit) { ledgerVm.refreshRecent() }
 
     Column(
         Modifier
@@ -772,7 +775,7 @@ private fun UpcomingRow(icon: ImageVector, title: String, subtitle: String, onCl
 )
 @Composable
 fun HomeScreenPreview() {
-    val ledgerVm: LedgerViewModel = viewModel()
+    val ledgerVm = remember { LedgerViewModel(EmptyTransactionRepository) }
 
     HomeScreen(
         ledgerVm = ledgerVm,

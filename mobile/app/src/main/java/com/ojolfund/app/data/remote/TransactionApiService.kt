@@ -1,6 +1,7 @@
 package com.ojolfund.app.data.remote
 
 import com.ojolfund.app.data.remote.dto.MessageResponse
+import com.ojolfund.app.data.remote.dto.SummaryEnvelope
 import com.ojolfund.app.data.remote.dto.TransactionListResponse
 import com.ojolfund.app.data.remote.dto.TransactionRequest
 import com.ojolfund.app.data.remote.dto.TransactionResponse
@@ -31,6 +32,16 @@ interface TransactionApiService {
         @Query("page") page: Int,
         @Query("limit") limit: Int
     ): Response<TransactionListResponse>
+
+    /**
+     * Ringkasan keuangan per periode (zona WIB). Tanpa parameter: hari ini. Hanya [dateFrom]: satu hari itu.
+     * Format tanggal `yyyy-MM-dd`. Rutenya didaftarkan server sebelum `/:id`.
+     */
+    @GET("transactions/summary")
+    suspend fun summary(
+        @Query("date_from") dateFrom: String? = null,
+        @Query("date_to") dateTo: String? = null
+    ): Response<SummaryEnvelope>
 
     @POST("transactions")
     suspend fun create(@Body body: TransactionRequest): Response<TransactionResponse>

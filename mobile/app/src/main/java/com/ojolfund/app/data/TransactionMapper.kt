@@ -1,5 +1,6 @@
 package com.ojolfund.app.data
 
+import com.ojolfund.app.data.remote.dto.SummaryDto
 import com.ojolfund.app.data.remote.dto.TransactionDto
 import java.text.ParseException
 import java.text.SimpleDateFormat
@@ -141,6 +142,56 @@ fun groupLabel(millis: Long, nowMillis: Long): String {
         else -> date
     }
 }
+
+/** Milidetik pada hari WIB yang [offsetDays] hari sebelum [nowMillis] (0 = hari ini). */
+fun wibDayMillis(nowMillis: Long, offsetDays: Int): Long =
+    wibCalendar(nowMillis).also { it.add(Calendar.DAY_OF_MONTH, -offsetDays) }.timeInMillis
+
+/** Tanggal WIB berformat `yyyy-MM-dd` untuk parameter `date_from` dan `date_to`. */
+fun wibDateParam(millis: Long): String {
+    val c = wibCalendar(millis)
+    val month = c.get(Calendar.MONTH) + 1
+    return "%04d-%02d-%02d".format(Locale.US, c.get(Calendar.YEAR), month, c.get(Calendar.DAY_OF_MONTH))
+}
+
+/** Label tanggal lengkap, misal `Kamis, 24 Okt 2026`. */
+fun fullDateLabel(millis: Long): String {
+    val c = wibCalendar(millis)
+    return "${DAY_NAMES[c.get(Calendar.DAY_OF_WEEK) - 1]}, ${c.get(Calendar.DAY_OF_MONTH)} " +
+        "${MONTH_NAMES[c.get(Calendar.MONTH)]} ${c.get(Calendar.YEAR)}"
+}
+
+// ---------------------------------------------------------------- Ringkasan harian
+
+/** Singkatan dua huruf untuk kotak ikon platform. */
+private fun platformCode(platform: String): String = when (platform) {
+    "gojek" -> "GR"
+    "grab" -> "GB"
+    "maxim" -> "MX"
+    else -> "LN"
+}
+
+fun SummaryDto.toDaySummary(): DaySummary = DaySummary(
+    gross = incomeGross,
+    commission = commissionTotal,
+    operational = expenseTotal,
+    net = profit,
+    orders = incomeCount,
+    expenseCount = expenseCount,
+    fuelCost = fuelCost,
+    parkingCost = parkingCost,
+    platforms = byPlatform.orEmpty().map {
+        val key = it.platform ?: "lainnya"
+        PlatformShare(
+            code = platformCode(key),
+            name = it.name ?: key.replaceFirstChar { c -> c.uppercase() },
+            trips = it.trips,
+            sharePct = it.sharePercent,
+            net = it.net,
+            gross = it.gross
+        )
+    }
+)
 
 // ---------------------------------------------------------------- Aplikasi ke server
 

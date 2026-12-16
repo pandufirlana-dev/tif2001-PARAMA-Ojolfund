@@ -37,6 +37,20 @@ describe('register', () => {
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
+    test('password bukan string → 400', async () => {
+    const res = createRes();
+    await register({ body: { ...body, password: ['x'] } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('password lebih dari 72 byte → 400', async () => {
+    const res = createRes();
+    await register({ body: { ...body, password: 'a'.repeat(73) } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
   test('berhasil → 201, password disimpan sebagai hash', async () => {
     pool.query.mockResolvedValue({
       rows: [{ id: 'uuid-1', name: 'Tester', email: body.email, role: 'user' }],
@@ -118,5 +132,12 @@ describe('login', () => {
     const res = createRes();
     await login({ body: credentials }, res);
     expect(res.status).toHaveBeenCalledWith(500);
+  });
+
+    test('password bukan string → 400', async () => {
+    const res = createRes();
+    await login({ body: { email: 'a@b.com', password: [1] } }, res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(pool.query).not.toHaveBeenCalled();
   });
 });

@@ -36,6 +36,8 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build debug APK
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: ./gradlew assembleDebug
 
       - name: Create GitHub Release with APK

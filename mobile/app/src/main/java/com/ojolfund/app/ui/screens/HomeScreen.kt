@@ -60,6 +60,7 @@ import com.ojolfund.app.data.Transaction
 import com.ojolfund.app.data.formatRupiah
 import com.ojolfund.app.data.repository.EmptyTransactionRepository
 import com.ojolfund.app.ui.components.CountUpText
+import com.ojolfund.app.ui.components.ErrorState
 import com.ojolfund.app.ui.components.IconBox
 import com.ojolfund.app.ui.components.OjolCard
 import com.ojolfund.app.ui.components.OjolRefreshBox
@@ -92,6 +93,8 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val transactions by ledgerVm.transactions.collectAsState()
+    val recentLoading by ledgerVm.recentLoading.collectAsState()
+    val recentError by ledgerVm.recentError.collectAsState()
     val loading = rememberSkeletonLoading("home")
     LaunchedEffect(Unit) { ledgerVm.refreshRecent() }
 
@@ -106,7 +109,7 @@ fun HomeScreen(
             onAvatar = onProfile
         )
 
-        OjolRefreshBox(Modifier.weight(1f), onRefreshed = { context.toast("Data tersinkron") }) {
+        OjolRefreshBox(Modifier.weight(1f), onRefreshed = { ledgerVm.refreshRecent() }) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -417,6 +420,17 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                         padding = 0.dp
                     ) {
+                        recentError?.let {
+                            ErrorState(message = it, onRetry = { ledgerVm.refreshRecent() })
+                        }
+                        if (transactions.isEmpty() && recentError == null) {
+                            Text(
+                                if (recentLoading) "Memuat transaksi..." else "Belum ada transaksi.",
+                                style = OjolText.BodyMd,
+                                color = OjolColors.TextVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
                         transactions.take(4).forEachIndexed { index, tx ->
                             if (index > 0) {
                                 HorizontalDivider(color = OjolColors.Border)

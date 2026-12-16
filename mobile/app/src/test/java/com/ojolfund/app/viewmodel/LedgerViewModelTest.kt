@@ -1,144 +1,265 @@
 package com.ojolfund.app.viewmodel
 
-import com.ojolfund.app.data.SampleData
+import com.ojolfund.app.data.ListQuery
 import com.ojolfund.app.data.TagKind
+import com.ojolfund.app.data.Transaction
 import com.ojolfund.app.data.TransactionDraft
-import com.ojolfund.app.data.toDraft
+import com.ojolfund.app.data.TransactionInput
+import com.ojolfund.app.data.TransactionPage
+import com.ojolfund.app.data.TypeFilter
+import com.ojolfund.app.data.repository.ApiResult
+import com.ojolfund.app.data.repository.ReceiptFile
+import com.ojolfund.app.data.repository.TransactionRepository
+import com.ojolfund.app.data.toInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
-/** Unit test JVM lokal untuk operasi tambah, ubah, dan hapus transaksi di [LedgerViewModel] (data di memori). */
+/** Repository palsu yang mencatat pemanggilan, sehingga ViewModel diuji tanpa jaringan. */
+private class FakeRepository : TransactionRepository {
+    val queries = mutableListOf<ListQuery>()
+    val created = mutableListOf<TransactionInput>()
+    val updated = mutableListOf<Pair<String, TransactionInput>>()
+    val deleted = mutableListOf<String>()
+    val uploaded = mutableListOf<String>()
+    var pages: Map<Int, TransactionPage> = emptyMap()
+    var failList: String? = null
+    var failWrite: String? = null
+    var failUpload: String? = null
+
+    private fun sample(id: String, amount: Long = 10_000L) = Transaction(
+        id = id,
+        tag = "GoRide",
+        tagKind = TagKind.GORIDE,
+        time = "08:00",
+        title = "Judul $id",
+        subtitle = "-",
+        amount = amount,
+        method = "Tunai",
+        group = "Hari Ini — Senin, 14 Des 2026"
+    )
+
+    fun page(page: Int, totalPages: Int, totalRows: Int, vararg ids: String) =
+        TransactionPage(ids.map { sample(it) }, page, totalPages, totalRows)
+
+    override suspend fun list(query: ListQuery): ApiResult<TransactionPage> {
+        queries += query
+        failList?.let { return ApiResult.Failure(it) }
+        return ApiResult.Success(pages[query.page] ?: page(query.page, 1, 0))
+    }
+
+    override suspend fun create(input: TransactionInput): ApiResult<Transaction> {
+        failWrite?.let { return ApiResult.Failure(it) }
+        created += input
+        return ApiResult.Success(sample("baru"))
+    }
+
+    override suspend fun update(id: String, input: TransactionInput): ApiResult<Transaction> {
+        failWrite?.let { return ApiResult.Failure(it) }
+        updated += id to input
+        return ApiResult.Success(sample(id))
+    }
+
+    override suspend fun delete(id: String): ApiResult<Unit> {
+        failWrite?.let { return ApiResult.Failure(it) }
+        deleted += id
+        return ApiResult.Success(Unit)
+    }
+
+    override suspend fun uploadReceipt(id: String, file: ReceiptFile): ApiResult<Transaction> {
+        failUpload?.let { return ApiResult.Failure(it) }
+        uploaded += id
+        return ApiResult.Success(sample(id))
+    }
+}
+
+/** Unit test JVM lokal untuk [LedgerViewModel]: pemuatan, filter, paginasi, dan operasi tulis (repository palsu). */
+@OptIn(ExperimentalCoroutinesApi::class)
 class LedgerViewModelTest {
 
-    private val baseCount = SampleData.transactions.size
+    private val dispatcher = StandardTestDispatcher()
+    private lateinit var repo: FakeRepository
+    private lateinit var vm: LedgerViewModel
 
-    @Test
-    fun addExpenseIsStoredAsNegativeAndShownFirst() {
-        val vm = LedgerViewModel()
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+        repo = FakeRepository()
+        vm = LedgerViewModel(repo)
+    }
 
-        vm.addTransaction(TransactionDraft(isIncome = false, amount = 25_000L, category = TagKind.PARKIR))
-
-        val list = vm.transactions.value
-        assertEquals(baseCount + 1, list.size)
-        assertEquals(-25_000L, list.first().amount)
-        assertFalse(list.first().isIncome)
-        assertEquals(TagKind.PARKIR, list.first().tagKind)
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
     }
 
     @Test
-    fun addIncomeIsStoredAsPositive() {
-        val vm = LedgerViewModel()
+    fun refreshLoadsFirstPageAndRecent() = runTest(dispatcher) {
+        repo.pages = mapOf(1 to repo.page(1, 3, 25, "a", "b"))
 
-        vm.addTransaction(TransactionDraft(isIncome = true, amount = 18_000L, category = TagKind.GRAB))
+        vm.refresh()
+        advanceUntilIdle()
 
-        assertEquals(18_000L, vm.transactions.value.first().amount)
-        assertTrue(vm.transactions.value.first().isIncome)
+        assertEquals(listOf("a", "b"), vm.list.value.items.map { it.id })
+        assertEquals(25, vm.list.value.totalRows)
+        assertTrue(vm.list.value.hasMore)
+        assertEquals(listOf("a", "b"), vm.transactions.value.map { it.id })
+        assertEquals(2, vm.tripsToday.value)
     }
 
     @Test
-    fun blankTitleFallsBackToCategoryLabel() {
-        val vm = LedgerViewModel()
-
-        vm.addTransaction(TransactionDraft(amount = 5_000L, category = TagKind.MAKAN, title = "   "))
-
-        assertEquals("Makan", vm.transactions.value.first().title)
-    }
-
-    @Test
-    fun addTransactionGivesNewUniqueId() {
-        val vm = LedgerViewModel()
-
-        vm.addTransaction(TransactionDraft(amount = 1_000L))
-        vm.addTransaction(TransactionDraft(amount = 2_000L))
-
-        val ids = vm.transactions.value.map { it.id }
-        assertEquals(ids.size, ids.toSet().size)
-    }
-
-    @Test
-    fun updateChangesOnlyTargetTransaction() {
-        val vm = LedgerViewModel()
-        val target = vm.transactions.value.first()
-        val others = vm.transactions.value.drop(1)
-
-        vm.updateTransaction(target.id, target.toDraft().copy(amount = 99_000L, title = "Diubah"))
-
-        val expectedAmount = if (target.isIncome) 99_000L else -99_000L
-        val updated = vm.transactions.value.first { it.id == target.id }
-        assertEquals("Diubah", updated.title)
-        assertEquals(expectedAmount, updated.amount)
-        assertEquals(target.time, updated.time)
-        assertEquals(others, vm.transactions.value.filter { it.id != target.id })
-    }
-
-    @Test
-    fun updateKeepsTagWhenCategoryUnchanged() {
-        val vm = LedgerViewModel()
-        val target = vm.transactions.value.first()
-
-        vm.updateTransaction(target.id, target.toDraft().copy(note = "Catatan baru"))
-
-        val updated = vm.transactions.value.first { it.id == target.id }
-        assertEquals(target.tag, updated.tag)
-        assertEquals("Catatan baru", updated.subtitle)
-    }
-
-    @Test
-    fun updateCanSwitchFromExpenseToIncome() {
-        val vm = LedgerViewModel()
-        vm.addTransaction(TransactionDraft(isIncome = false, amount = 10_000L, category = TagKind.BBM))
-        val added = vm.transactions.value.first()
-
-        vm.updateTransaction(
-            added.id,
-            TransactionDraft(isIncome = true, amount = 10_000L, category = TagKind.MAXIM)
+    fun loadMoreAppendsNextPageWithoutDuplicates() = runTest(dispatcher) {
+        repo.pages = mapOf(
+            1 to repo.page(1, 2, 3, "a", "b"),
+            2 to repo.page(2, 2, 3, "b", "c")
         )
+        vm.refresh()
+        advanceUntilIdle()
 
-        val updated = vm.transactions.value.first { it.id == added.id }
-        assertTrue(updated.isIncome)
-        assertEquals(TagKind.MAXIM, updated.tagKind)
+        vm.loadMore()
+        advanceUntilIdle()
+
+        assertEquals(listOf("a", "b", "c"), vm.list.value.items.map { it.id })
+        assertFalse(vm.list.value.hasMore)
+        assertTrue(repo.queries.any { it.page == 2 })
     }
 
     @Test
-    fun updateWithUnknownIdChangesNothing() {
-        val vm = LedgerViewModel()
-        val before = vm.transactions.value
+    fun loadMoreDoesNothingOnLastPage() = runTest(dispatcher) {
+        repo.pages = mapOf(1 to repo.page(1, 1, 1, "a"))
+        vm.refresh()
+        advanceUntilIdle()
+        val calls = repo.queries.size
 
-        vm.updateTransaction(-1, TransactionDraft(amount = 1_000L))
+        vm.loadMore()
+        advanceUntilIdle()
 
-        assertEquals(before, vm.transactions.value)
+        assertEquals(calls, repo.queries.size)
     }
 
     @Test
-    fun deleteRemovesOnlyTargetTransaction() {
-        val vm = LedgerViewModel()
-        val target = vm.transactions.value.first()
+    fun searchAndFiltersAreSentToServerAsQuery() = runTest(dispatcher) {
+        vm.setSearch("  goride ")
+        vm.setType(TypeFilter.INCOME)
+        vm.setCategory(TagKind.GRAB)
+        advanceUntilIdle()
 
-        vm.deleteTransaction(target.id)
-
-        assertEquals(baseCount - 1, vm.transactions.value.size)
-        assertTrue(vm.transactions.value.none { it.id == target.id })
+        val last = repo.queries.last()
+        assertEquals("goride", last.search)
+        assertEquals(TypeFilter.INCOME, last.type)
+        assertEquals(TagKind.GRAB, last.category)
+        assertEquals(1, last.page)
     }
 
     @Test
-    fun deleteWithUnknownIdChangesNothing() {
-        val vm = LedgerViewModel()
+    fun sameFilterDoesNotReload() = runTest(dispatcher) {
+        vm.setType(TypeFilter.ALL)
+        vm.setSearch("")
+        advanceUntilIdle()
 
-        vm.deleteTransaction(-1)
-
-        assertEquals(baseCount, vm.transactions.value.size)
+        assertTrue(repo.queries.isEmpty())
     }
 
     @Test
-    fun toDraftKeepsAmountPositiveAndDirection() {
-        val expense = SampleData.transactions.first { !it.isIncome }
+    fun listFailureIsExposedAsError() = runTest(dispatcher) {
+        repo.failList = "Tidak dapat terhubung ke server."
 
-        val draft = expense.toDraft()
+        vm.refresh()
+        advanceUntilIdle()
 
-        assertEquals(-expense.amount, draft.amount)
-        assertFalse(draft.isIncome)
-        assertEquals(expense.tagKind, draft.category)
+        assertEquals("Tidak dapat terhubung ke server.", vm.list.value.error)
+        assertFalse(vm.list.value.loading)
+    }
+
+    @Test
+    fun createSendsInputAndReloadsList() = runTest(dispatcher) {
+        var result: SaveResult? = null
+
+        val draft = TransactionDraft(isIncome = true, amount = 18_000L, category = TagKind.GRAB)
+
+        vm.create(draft.toInput()) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(SaveResult.Success(), result)
+        assertEquals(1, repo.created.size)
+        assertEquals("grab", repo.created.first().platform)
+        assertTrue(repo.queries.isNotEmpty())
+        assertFalse(vm.saving.value)
+    }
+
+    @Test
+    fun createWithReceiptUploadsToCreatedId() = runTest(dispatcher) {
+        vm.create(
+            TransactionDraft(amount = 5_000L, category = TagKind.PARKIR).toInput(),
+            ReceiptFile(byteArrayOf(1, 2, 3), "image/png", "struk.png")
+        )
+        advanceUntilIdle()
+
+        assertEquals(listOf("baru"), repo.uploaded)
+    }
+
+    @Test
+    fun receiptFailureStillSucceedsWithNotice() = runTest(dispatcher) {
+        repo.failUpload = "Ukuran berkas maksimal 2 MB"
+        var result: SaveResult? = null
+
+        vm.create(
+            TransactionDraft(amount = 5_000L).toInput(),
+            ReceiptFile(byteArrayOf(1), "image/png", "struk.png")
+        ) { result = it }
+        advanceUntilIdle()
+
+        val success = result as SaveResult.Success
+        assertTrue(success.notice.orEmpty().contains("Ukuran berkas maksimal 2 MB"))
+    }
+
+    @Test
+    fun writeFailureIsReportedAndSkipsReload() = runTest(dispatcher) {
+        repo.failWrite = "Amount harus bilangan bulat positif"
+        var result: SaveResult? = null
+
+        vm.create(TransactionDraft(amount = 1L).toInput()) { result = it }
+        advanceUntilIdle()
+
+        assertEquals(SaveResult.Failure("Amount harus bilangan bulat positif"), result)
+        assertTrue(repo.queries.isEmpty())
+        assertFalse(vm.saving.value)
+    }
+
+    @Test
+    fun updateAndDeleteCallRepositoryWithId() = runTest(dispatcher) {
+        vm.update("id-1", TransactionDraft(amount = 9_000L).toInput())
+        advanceUntilIdle()
+        vm.delete("id-2")
+        advanceUntilIdle()
+
+        assertEquals("id-1", repo.updated.single().first)
+        assertEquals(listOf("id-2"), repo.deleted)
+    }
+
+    @Test
+    fun clearResetsAllState() = runTest(dispatcher) {
+        repo.pages = mapOf(1 to repo.page(1, 1, 1, "a"))
+        vm.setSearch("x")
+        vm.refresh()
+        advanceUntilIdle()
+
+        vm.clear()
+
+        assertTrue(vm.list.value.items.isEmpty())
+        assertTrue(vm.transactions.value.isEmpty())
+        assertEquals("", vm.filter.value.search)
+        assertNull(vm.list.value.error)
     }
 }

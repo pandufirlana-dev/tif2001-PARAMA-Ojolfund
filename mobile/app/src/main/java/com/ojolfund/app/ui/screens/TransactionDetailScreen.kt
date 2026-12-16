@@ -38,6 +38,7 @@ import com.ojolfund.app.ui.components.DetailHeader
 import com.ojolfund.app.ui.components.OjolCard
 import com.ojolfund.app.ui.components.Pill
 import com.ojolfund.app.ui.components.PrimaryButton
+import com.ojolfund.app.ui.components.ReceiptImage
 import com.ojolfund.app.ui.components.ReceiptPlaceholder
 import com.ojolfund.app.ui.components.SoftButton
 import com.ojolfund.app.ui.components.TagIcon
@@ -127,7 +128,8 @@ private fun DetailContent(tx: Transaction, onEdit: () -> Unit, onDelete: () -> U
                 DetailRow("Keterangan", tx.subtitle)
             }
 
-            ReceiptPlaceholder()
+            val receipt = tx.receiptUrl
+            if (receipt != null) ReceiptImage(receipt) else ReceiptPlaceholder()
         }
 
         Surface(color = OjolColors.Card, shadowElevation = 8.dp) {

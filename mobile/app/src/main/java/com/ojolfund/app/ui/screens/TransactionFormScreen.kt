@@ -33,17 +33,24 @@ import com.ojolfund.app.ui.components.ChoiceChip
 import com.ojolfund.app.ui.components.DetailHeader
 import com.ojolfund.app.ui.components.OjolTextField
 import com.ojolfund.app.ui.components.PrimaryButton
+import com.ojolfund.app.ui.components.ReceiptImage
 import com.ojolfund.app.ui.components.ReceiptPicker
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 
 /**
  * Form Catat (initial = null) dan Ubah (initial = transaksi yang dipilih) transaksi.
- * Hasilnya masih disimpan di memori lewat LedgerViewModel; sambungan ke API menunggu endpoint dari backend.
- * Foto struk bisa dipilih dan diperiksa, tetapi belum diunggah ke cloud.
+ * Penyimpanan dilakukan pemanggil ke API lewat LedgerViewModel; [saving] mengunci tombol selama request berjalan dan
+ * [errorMessage] menampilkan galat dari server. Foto struk yang dipilih dikirim bersama [onSave] untuk diunggah.
  */
 @Composable
-fun TransactionFormScreen(initial: Transaction?, onBack: () -> Unit, onSave: (TransactionDraft) -> Unit) {
+fun TransactionFormScreen(
+    initial: Transaction?,
+    saving: Boolean,
+    errorMessage: String?,
+    onBack: () -> Unit,
+    onSave: (TransactionDraft, Uri?) -> Unit
+) {
     var draft by remember(initial?.id) { mutableStateOf(initial?.toDraft() ?: TransactionDraft()) }
     var submitted by remember { mutableStateOf(false) }
     var receiptUri by remember(initial?.id) { mutableStateOf<Uri?>(null) }
@@ -123,18 +130,36 @@ fun TransactionFormScreen(initial: Transaction?, onBack: () -> Unit, onSave: (Tr
                 }
             }
 
+            val currentReceipt = initial?.receiptUrl
+            if (currentReceipt != null && receiptUri == null) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FieldLabel("Foto struk saat ini")
+                    ReceiptImage(currentReceipt)
+                    Text(
+                        "Pilih foto baru di bawah untuk menggantinya.",
+                        style = OjolText.BodySm,
+                        color = OjolColors.TextVariant
+                    )
+                }
+            }
             ReceiptPicker(uri = receiptUri, onPicked = { receiptUri = it })
         }
 
         Surface(color = OjolColors.Card, shadowElevation = 8.dp) {
-            PrimaryButton(
-                text = if (editing) "Simpan Perubahan" else "Simpan Transaksi",
-                onClick = {
-                    submitted = true
-                    if (draft.amount > 0L) onSave(draft)
-                },
-                modifier = Modifier.padding(16.dp)
-            )
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (errorMessage != null) {
+                    Text(errorMessage, style = OjolText.BodySm, color = OjolColors.ExpenseText)
+                }
+                PrimaryButton(
+                    text = if (editing) "Simpan Perubahan" else "Simpan Transaksi",
+                    onClick = {
+                        submitted = true
+                        if (draft.amount > 0L) onSave(draft, receiptUri)
+                    },
+                    enabled = !saving,
+                    loading = saving
+                )
+            }
         }
     }
 }

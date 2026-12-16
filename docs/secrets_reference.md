@@ -27,6 +27,8 @@ Aturan:
 | Berkas | Catatan |
 |---|---|
 | `mobile/local.properties` | Path SDK lokal, diabaikan Git, tidak boleh di-commit |
+| `mobile/local.properties` kunci `api.base.url` | Alamat API untuk build lokal, wajib berakhiran `/` (contoh produksi: `https://ojolfund-api.onrender.com/api/v1/`). Bukan rahasia, tetapi dibaca dari berkas lokal agar tidak tertulis di kode sumber |
+| `mobile/app/src/main/res/xml/backup_rules.xml`, `data_extraction_rules.xml` | Mengecualikan `datastore/session.preferences_pb` (token JWT sesi) dari Auto Backup dan pemindahan perangkat |
 | `*.jks`, `*.keystore` | Kunci penandatanganan aplikasi, diabaikan Git, tidak boleh di-commit |
 | `mobile/.env.example` | Berisi `VITE_API_BASE_URL` (sisa template web); aplikasi Android tidak membaca variabel ini. Base URL API dikonfigurasi melalui konfigurasi build |
 
@@ -61,6 +63,7 @@ Aturan: nilai secret hanya diisi melalui halaman Settings GitHub, tidak pernah d
 |---|---|---|
 | `ENABLE_BACKEND_DEPLOY` | `cd.yml` | `true` mengaktifkan job deploy backend; selain itu job dilewati |
 | `BACKEND_HEALTH_URL` | `cd.yml` | URL `GET /health` backend setelah di-hosting |
+| `API_BASE_URL` | `cd.yml` (langkah Build debug APK) | Alamat API produksi yang ditanam ke APK hasil CI, berakhiran `/`. Kosong berarti APK memakai alamat emulator `10.0.2.2` |
 
 ## Keputusan Least Privilege (service_role)
 

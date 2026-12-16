@@ -1,15 +1,14 @@
 package com.ojolfund.app.data
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Unit test JVM lokal untuk penyaringan, paginasi, dan ringkasan transaksi (tanpa Android). */
+/** Unit test JVM lokal untuk ringkasan transaksi (tanpa Android). Penyaringan dan paginasi kini dikerjakan server. */
 class TransactionQueryTest {
 
     private fun tx(id: Int, amount: Long, kind: TagKind, title: String = "Judul $id", subtitle: String = "-") =
         Transaction(
-            id = id,
+            id = id.toString(),
             tag = kind.categoryLabel,
             tagKind = kind,
             time = "08:00",
@@ -27,70 +26,6 @@ class TransactionQueryTest {
         tx(4, -5_000L, TagKind.PARKIR),
         tx(5, -10_000L, TagKind.MAKAN, title = "Makan siang")
     )
-
-    @Test
-    fun emptyKeywordAndNoFilterReturnsEverything() {
-        assertEquals(sample, sample.filterTransactions(TypeFilter.ALL, null, ""))
-    }
-
-    @Test
-    fun keywordIsCaseInsensitiveAndTrimmed() {
-        val result = sample.filterTransactions(TypeFilter.ALL, null, "  TEBET ")
-
-        assertEquals(listOf(1), result.map { it.id })
-    }
-
-    @Test
-    fun keywordAlsoMatchesSubtitle() {
-        val result = sample.filterTransactions(TypeFilter.ALL, null, "operasional")
-
-        assertEquals(listOf(3), result.map { it.id })
-    }
-
-    @Test
-    fun typeFilterSeparatesIncomeAndExpense() {
-        assertEquals(listOf(1, 2), sample.filterTransactions(TypeFilter.INCOME, null, "").map { it.id })
-        assertEquals(listOf(3, 4, 5), sample.filterTransactions(TypeFilter.EXPENSE, null, "").map { it.id })
-    }
-
-    @Test
-    fun categoryFilterKeepsOnlyThatKind() {
-        val result = sample.filterTransactions(TypeFilter.ALL, TagKind.MAKAN, "")
-
-        assertEquals(listOf(5), result.map { it.id })
-    }
-
-    @Test
-    fun filtersCombineWithAnd() {
-        val result = sample.filterTransactions(TypeFilter.EXPENSE, TagKind.BBM, "pertalite")
-
-        assertEquals(listOf(3), result.map { it.id })
-        assertTrue(sample.filterTransactions(TypeFilter.INCOME, TagKind.BBM, "").isEmpty())
-    }
-
-    @Test
-    fun upToPageGrowsByPageSize() {
-        val rows = (1..12).toList()
-
-        assertEquals(5, rows.upToPage(1, pageSize = 5).size)
-        assertEquals(10, rows.upToPage(2, pageSize = 5).size)
-        assertEquals(12, rows.upToPage(3, pageSize = 5).size)
-        assertEquals(12, rows.upToPage(9, pageSize = 5).size)
-    }
-
-    @Test
-    fun upToPageTreatsInvalidPageAsFirstPage() {
-        assertEquals(listOf(1, 2), listOf(1, 2, 3, 4).upToPage(0, pageSize = 2))
-        assertEquals(listOf(1, 2), listOf(1, 2, 3, 4).upToPage(-3, pageSize = 2))
-    }
-
-    @Test
-    fun totalPagesRoundsUp() {
-        assertEquals(0, totalPages(0, pageSize = 5))
-        assertEquals(1, totalPages(5, pageSize = 5))
-        assertEquals(2, totalPages(6, pageSize = 5))
-        assertEquals(3, totalPages(11, pageSize = 5))
-    }
 
     @Test
     fun summarizeCountsAndSumsIncomeAndExpense() {

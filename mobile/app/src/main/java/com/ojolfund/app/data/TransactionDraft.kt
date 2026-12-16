@@ -34,6 +34,6 @@ fun Transaction.toDraft(): TransactionDraft = TransactionDraft(
     amount = kotlin.math.abs(amount),
     category = tagKind,
     title = title,
-    note = subtitle,
+    note = notes,
     method = method
 )

@@ -1,145 +1,256 @@
 package com.ojolfund.app.viewmodel
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.ojolfund.app.OjolFundApplication
 import com.ojolfund.app.data.ExpenseCategory
+import com.ojolfund.app.data.GROUP_TODAY_PREFIX
+import com.ojolfund.app.data.ListQuery
 import com.ojolfund.app.data.Platform
-import com.ojolfund.app.data.SampleData
+import com.ojolfund.app.data.RECENT_LIMIT
 import com.ojolfund.app.data.TagKind
 import com.ojolfund.app.data.Transaction
-import com.ojolfund.app.data.TransactionDraft
-import com.ojolfund.app.data.categoryLabel
-import com.ojolfund.app.data.formatDecimal
-import com.ojolfund.app.data.formatRupiah
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import com.ojolfund.app.data.TransactionInput
+import com.ojolfund.app.data.TypeFilter
+import com.ojolfund.app.data.expenseInput
+import com.ojolfund.app.data.fuelInput
+import com.ojolfund.app.data.orderInput
+import com.ojolfund.app.data.repository.ApiResult
+import com.ojolfund.app.data.repository.ReceiptFile
+import com.ojolfund.app.data.repository.TransactionRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
-/** Buku kas sederhana (in-memory) yang dibagi antar layar. */
-class LedgerViewModel : ViewModel() {
+/** Filter yang sedang dipakai layar Transaksi; setiap perubahan memuat ulang halaman pertama dari server. */
+data class LedgerFilter(val search: String = "", val type: TypeFilter = TypeFilter.ALL, val category: TagKind? = null)
 
-    private val _transactions = MutableStateFlow(SampleData.transactions)
+/** Keadaan daftar transaksi berhalaman: halaman yang sudah dimuat digabung, [hasMore] menandai halaman berikutnya. */
+data class LedgerListState(
+    val items: List<Transaction> = emptyList(),
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val error: String? = null,
+    val moreError: String? = null,
+    val page: Int = 0,
+    val totalPages: Int = 0,
+    val totalRows: Int = 0
+) {
+    val hasMore: Boolean get() = page < totalPages
+}
+
+/** Hasil simpan atau hapus. [Success.notice] berisi peringatan, misalnya foto struk gagal diunggah. */
+sealed interface SaveResult {
+    data class Success(val notice: String? = null) : SaveResult
+
+    data class Failure(val message: String) : SaveResult
+}
+
+/**
+ * Buku kas yang membaca dan menulis ke API transaksi (CRUD, pencarian, filter, dan paginasi dikerjakan server).
+ * Data tidak lagi disimpan di memori: setiap perubahan dikirim ke server lalu daftar dimuat ulang.
+ */
+class LedgerViewModel(private val repository: TransactionRepository) : ViewModel() {
+
+    private val _list = MutableStateFlow(LedgerListState())
+    val list: StateFlow<LedgerListState> = _list.asStateFlow()
+
+    private val _filter = MutableStateFlow(LedgerFilter())
+    val filter: StateFlow<LedgerFilter> = _filter.asStateFlow()
+
+    private val _transactions = MutableStateFlow<List<Transaction>>(emptyList())
+
+    /** Transaksi terbaru tanpa filter (maksimal [RECENT_LIMIT]) untuk beranda dan rekap. */
     val transactions: StateFlow<List<Transaction>> = _transactions.asStateFlow()
 
-    private val _tripsToday = MutableStateFlow(BASE_TRIPS_TODAY)
+    private val _tripsToday = MutableStateFlow(0)
 
-    /** Jumlah trip hari ini (dasar 12 + order yang dicatat pada sesi ini). */
+    /** Jumlah order (pemasukan) yang tercatat hari ini. */
     val tripsToday: StateFlow<Int> = _tripsToday.asStateFlow()
 
-    fun addExpense(amount: Long, category: ExpenseCategory, note: String) {
-        val kind = when (category) {
-            ExpenseCategory.BBM -> TagKind.BBM
-            ExpenseCategory.PARKIR -> TagKind.PARKIR
-            ExpenseCategory.MAKAN -> TagKind.MAKAN
-            else -> TagKind.LAINNYA
-        }
-        val now = SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date())
-        val tx = Transaction(
-            id = (_transactions.value.maxOfOrNull { it.id } ?: 0) + 1,
-            tag = if (category == ExpenseCategory.BBM) "Pengeluaran BBM" else category.label,
-            tagKind = kind,
-            time = now,
-            title = note.ifBlank { category.label },
-            subtitle = "Operasional Motor",
-            amount = -amount,
-            method = "Tunai",
-            group = SampleData.GROUP_TODAY
-        )
-        _transactions.update { listOf(tx) + it }
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+
+    private var listJob: Job? = null
+    private var recentJob: Job? = null
+
+    /** Memuat ulang daftar (halaman 1 dengan filter aktif) dan transaksi terbaru. */
+    fun refresh() {
+        loadFirstPage()
+        refreshRecent()
     }
 
-    /** Mencatat order masuk; yang disimpan adalah pendapatan bersih setelah komisi. */
-    fun addOrder(platform: Platform, gross: Long, commissionPct: Int, route: String, method: String, note: String) {
-        val id = nextId()
-        val net = gross - gross * commissionPct / PERCENT
-        val tx = Transaction(
-            id = id,
-            tag = "${platform.label} #${ORDER_NUMBER_BASE + id}",
-            tagKind = platform.tagKind,
-            time = nowLabel(),
-            title = route.ifBlank { "Order ${platform.label}" },
-            subtitle = buildString {
-                append("Kotor: ${formatRupiah(gross)} (Komisi $commissionPct%)")
-                if (note.isNotBlank()) append(" • $note")
-            },
-            amount = net,
-            method = method,
-            group = SampleData.GROUP_TODAY
-        )
-        _transactions.update { listOf(tx) + it }
-        _tripsToday.update { it + 1 }
-    }
-
-    /** Mencatat pengisian BBM sebagai pengeluaran operasional. */
-    fun addFuel(fuelLabel: String, liters: Double, amount: Long, method: String, station: String) {
-        val tx = Transaction(
-            id = nextId(),
-            tag = "Pengeluaran BBM",
-            tagKind = TagKind.BBM,
-            time = nowLabel(),
-            title = "$fuelLabel ${formatDecimal(liters, 2)}L ${station.ifBlank { "SPBU" }}".trim(),
-            subtitle = "Operasional Motor",
-            amount = -amount,
-            method = method,
-            group = SampleData.GROUP_TODAY
-        )
-        _transactions.update { listOf(tx) + it }
-    }
-
-    /** Tambah transaksi dari form Catat Transaksi. Sementara di memori; sambungan ke API menyusul (Pertemuan 11). */
-    fun addTransaction(draft: TransactionDraft) {
-        val tx = Transaction(
-            id = nextId(),
-            tag = draft.category.categoryLabel,
-            tagKind = draft.category,
-            time = nowLabel(),
-            title = draft.title.ifBlank { draft.category.categoryLabel },
-            subtitle = draft.note.ifBlank { defaultNote(draft.isIncome) },
-            amount = signedAmount(draft),
-            method = draft.method,
-            group = SampleData.GROUP_TODAY
-        )
-        _transactions.update { listOf(tx) + it }
-    }
-
-    /** Ubah transaksi [id]; waktu dan hari catatnya tidak berubah. Id yang tidak ada diabaikan. */
-    fun updateTransaction(id: Int, draft: TransactionDraft) {
-        _transactions.update { list ->
-            list.map { tx ->
-                if (tx.id != id) {
-                    tx
-                } else {
-                    tx.copy(
-                        tag = if (draft.category == tx.tagKind) tx.tag else draft.category.categoryLabel,
-                        tagKind = draft.category,
-                        title = draft.title.ifBlank { draft.category.categoryLabel },
-                        subtitle = draft.note.ifBlank { defaultNote(draft.isIncome) },
-                        amount = signedAmount(draft),
-                        method = draft.method
-                    )
-                }
+    fun refreshRecent() {
+        recentJob?.cancel()
+        recentJob = viewModelScope.launch {
+            val result = repository.list(ListQuery(page = 1, limit = RECENT_LIMIT))
+            if (result is ApiResult.Success) {
+                _transactions.value = result.data.items
+                _tripsToday.value = result.data.items.count { it.isIncome && it.group.startsWith(GROUP_TODAY_PREFIX) }
             }
         }
     }
 
-    fun deleteTransaction(id: Int) {
-        _transactions.update { list -> list.filterNot { it.id == id } }
+    fun setSearch(keyword: String) {
+        val clean = keyword.trim()
+        if (clean == _filter.value.search) return
+        _filter.update { it.copy(search = clean) }
+        loadFirstPage()
     }
 
-    private fun signedAmount(draft: TransactionDraft): Long = if (draft.isIncome) draft.amount else -draft.amount
+    fun setType(type: TypeFilter) {
+        if (type == _filter.value.type) return
+        _filter.update { it.copy(type = type) }
+        loadFirstPage()
+    }
 
-    private fun defaultNote(isIncome: Boolean): String = if (isIncome) "Pendapatan manual" else "Operasional Motor"
+    fun setCategory(category: TagKind?) {
+        if (category == _filter.value.category) return
+        _filter.update { it.copy(category = category) }
+        loadFirstPage()
+    }
 
-    private fun nextId(): Int = (_transactions.value.maxOfOrNull { it.id } ?: 0) + 1
+    /** Memuat halaman berikutnya dan menambahkannya ke bawah daftar (tombol "Muat lebih banyak"). */
+    fun loadMore() {
+        val current = _list.value
+        if (current.loading || current.loadingMore || !current.hasMore) return
+        _list.update { it.copy(loadingMore = true, moreError = null) }
+        val query = _filter.value.toQuery(page = current.page + 1)
+        listJob = viewModelScope.launch {
+            when (val result = repository.list(query)) {
+                is ApiResult.Success -> _list.update {
+                    val known = it.items.map { tx -> tx.id }.toSet()
+                    it.copy(
+                        items = it.items + result.data.items.filterNot { tx -> tx.id in known },
+                        loadingMore = false,
+                        page = result.data.page,
+                        totalPages = result.data.totalPages,
+                        totalRows = result.data.totalRows
+                    )
+                }
+                is ApiResult.Failure -> _list.update { it.copy(loadingMore = false, moreError = result.message) }
+            }
+        }
+    }
 
-    private fun nowLabel(): String = SimpleDateFormat("HH:mm", Locale("id", "ID")).format(Date())
+    private fun loadFirstPage() {
+        listJob?.cancel()
+        _list.update { it.copy(loading = true, loadingMore = false, error = null, moreError = null) }
+        val query = _filter.value.toQuery(page = 1)
+        listJob = viewModelScope.launch {
+            when (val result = repository.list(query)) {
+                is ApiResult.Success -> _list.value = LedgerListState(
+                    items = result.data.items,
+                    page = result.data.page,
+                    totalPages = result.data.totalPages,
+                    totalRows = result.data.totalRows
+                )
+                is ApiResult.Failure -> _list.update { it.copy(loading = false, error = result.message) }
+            }
+        }
+    }
 
-    private companion object {
-        const val BASE_TRIPS_TODAY = 12
-        const val ORDER_NUMBER_BASE = 1_000
-        const val PERCENT = 100
+    /** Tambah transaksi; bila ada [receipt], foto diunggah setelah transaksi tersimpan. */
+    fun create(input: TransactionInput, receipt: ReceiptFile? = null, onResult: (SaveResult) -> Unit = {}) {
+        save(receipt, onResult) { repository.create(input) }
+    }
+
+    /** Ubah transaksi [id]; bila ada [receipt], foto baru menggantikan foto lama. */
+    fun update(id: String, input: TransactionInput, receipt: ReceiptFile? = null, onResult: (SaveResult) -> Unit = {}) {
+        save(receipt, onResult) { repository.update(id, input) }
+    }
+
+    fun delete(id: String, onResult: (SaveResult) -> Unit = {}) {
+        if (_saving.value) return
+        _saving.value = true
+        viewModelScope.launch {
+            val result = when (val response = repository.delete(id)) {
+                is ApiResult.Success -> SaveResult.Success()
+                is ApiResult.Failure -> SaveResult.Failure(response.message)
+            }
+            _saving.value = false
+            if (result is SaveResult.Success) refresh()
+            onResult(result)
+        }
+    }
+
+    fun addExpense(amount: Long, category: ExpenseCategory, note: String, onResult: (SaveResult) -> Unit = {}) =
+        create(expenseInput(amount, category, note), onResult = onResult)
+
+    /** Mencatat order masuk; server menghitung pendapatan bersih setelah komisi. */
+    fun addOrder(
+        platform: Platform,
+        gross: Long,
+        commissionPct: Int,
+        route: String,
+        method: String,
+        note: String,
+        onResult: (SaveResult) -> Unit = {}
+    ) = create(orderInput(platform, gross, commissionPct, route, method, note), onResult = onResult)
+
+    /** Mencatat pengisian BBM sebagai pengeluaran operasional. */
+    fun addFuel(
+        fuelLabel: String,
+        liters: Double,
+        amount: Long,
+        method: String,
+        station: String,
+        onResult: (SaveResult) -> Unit = {}
+    ) = create(fuelInput(fuelLabel, liters, amount, method, station), onResult = onResult)
+
+    /** Mengosongkan data saat keluar akun agar transaksi pengguna lama tidak terlihat oleh pengguna berikutnya. */
+    fun clear() {
+        listJob?.cancel()
+        recentJob?.cancel()
+        _list.value = LedgerListState()
+        _filter.value = LedgerFilter()
+        _transactions.value = emptyList()
+        _tripsToday.value = 0
+    }
+
+    private fun save(
+        receipt: ReceiptFile?,
+        onResult: (SaveResult) -> Unit,
+        request: suspend () -> ApiResult<Transaction>
+    ) {
+        if (_saving.value) return
+        _saving.value = true
+        viewModelScope.launch {
+            val result = when (val saved = request()) {
+                is ApiResult.Failure -> SaveResult.Failure(saved.message)
+                is ApiResult.Success -> uploadIfAny(saved.data.id, receipt)
+            }
+            _saving.value = false
+            if (result is SaveResult.Success) refresh()
+            onResult(result)
+        }
+    }
+
+    private suspend fun uploadIfAny(id: String, receipt: ReceiptFile?): SaveResult {
+        if (receipt == null) return SaveResult.Success()
+        return when (val upload = repository.uploadReceipt(id, receipt)) {
+            is ApiResult.Success -> SaveResult.Success()
+            is ApiResult.Failure ->
+                SaveResult.Success("Transaksi tersimpan, tetapi foto struk gagal diunggah: ${upload.message}")
+        }
+    }
+
+    private fun LedgerFilter.toQuery(page: Int) =
+        ListQuery(search = search, type = type, category = category, page = page)
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as OjolFundApplication
+                LedgerViewModel(app.container.transactionRepository)
+            }
+        }
     }
 }

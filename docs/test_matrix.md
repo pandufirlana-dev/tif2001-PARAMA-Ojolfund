@@ -88,19 +88,19 @@ Endpoint CRUD backend belum ada di `main`. Skenario berikut adalah **usulan** da
 
 | ID | Skenario | Respons diharapkan | Jenis | Status |
 |---|---|---|---|---|
-| F01 | Buat data dengan field valid | 201 dan data tersimpan | P | Belum diotomasi |
-| F02 | Buat data dengan field wajib kosong | 400 | N | Belum diotomasi |
-| F03 | Buat data tanpa token | 401 | N | Belum diotomasi |
-| F04 | Daftar data dengan `page` dan `limit` | 200 dengan metadata `totalRows`, `totalPages`, `currentPage` | P | Belum diotomasi |
-| F05 | Pencarian `search` (tidak membedakan huruf besar/kecil) | hanya data yang cocok | P | Belum diotomasi |
-| F06 | Filter `category` | hanya data kategori tersebut | P | Belum diotomasi |
-| F07 | `page` melebihi total halaman | 200 dengan daftar kosong | B | Belum diotomasi |
-| F08 | Ubah data milik sendiri | 200 | P | Belum diotomasi |
-| F09 | Ubah data dengan ID tidak ada | 404 | N | Belum diotomasi |
-| F10 | Hapus data | 200 atau 204, data hilang dari daftar | P | Belum diotomasi |
-| F11 | Unggah gambar valid (JPEG/PNG/WebP, maksimal 2 MB) | 201 dengan URL publik | P | Belum diotomasi |
-| F12 | Unggah gambar lebih dari 2 MB | 400 atau 413 | B | Belum diotomasi |
-| F13 | Unggah berkas bertipe tidak diizinkan | 400 | N | Belum diotomasi |
+| F01 | Buat data dengan field valid | 201 dan data tersimpan | P | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F02 | Buat data dengan field wajib kosong | 400 | N | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F03 | Buat data tanpa token | 401 | N | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F04 | Daftar data dengan `page` dan `limit` | 200 dengan metadata `totalRows`, `totalPages`, `currentPage` | P | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F05 | Pencarian `search` (tidak membedakan huruf besar/kecil) | hanya data yang cocok | P | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F06 | Filter `category` | hanya data kategori tersebut | P | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F07 | `page` melebihi total halaman | 200 dengan daftar kosong | B | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F08 | Ubah data milik sendiri | 200 | P | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F09 | Ubah data dengan ID tidak ada | 404 | N | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F10 | Hapus data | 200 atau 204, data hilang dari daftar | P | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F11 | Unggah gambar valid (JPEG/PNG/WebP, maksimal 2 MB) | 201 dengan URL publik | P | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F12 | Unggah gambar lebih dari 2 MB | 400 atau 413 | B | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
+| F13 | Unggah berkas bertipe tidak diizinkan | 400 | N | Diotomasi (tes integrasi, butuh TEST_DATABASE_URL) |
 
 ## Ringkasan
 

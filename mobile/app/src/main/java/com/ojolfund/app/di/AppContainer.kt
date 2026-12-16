@@ -8,7 +8,10 @@ import com.ojolfund.app.data.local.ThemeStore
 import com.ojolfund.app.data.local.TokenStore
 import com.ojolfund.app.data.remote.AuthApiService
 import com.ojolfund.app.data.remote.AuthInterceptor
+import com.ojolfund.app.data.remote.TransactionApiService
 import com.ojolfund.app.data.repository.AuthRepository
+import com.ojolfund.app.data.repository.RemoteTransactionRepository
+import com.ojolfund.app.data.repository.TransactionRepository
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -51,6 +54,10 @@ class AppContainer(context: Context) {
     val authApi: AuthApiService = retrofit.create(AuthApiService::class.java)
 
     val authRepository: AuthRepository = AuthRepository(authApi, tokenStore)
+
+    val transactionApi: TransactionApiService = retrofit.create(TransactionApiService::class.java)
+
+    val transactionRepository: TransactionRepository = RemoteTransactionRepository(transactionApi)
 
     private companion object {
         // Server gratis di Render tidur setelah 15 menit tanpa trafik dan butuh sekitar 1 menit untuk bangun,

@@ -1,18 +1,14 @@
 const Sentry = require('./instrument');
 const express = require('express');
 const cors = require('cors');
+const { buildCorsOptions } = require('./config/cors');
 const pool = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const transactionRoutes = require('./routes/transactionRoutes');
 
 const app = express();
-// CORS_ORIGINS=https://a.vercel.app,https://b.com (pisahkan koma). Kosong = semua origin diizinkan.
-// Aplikasi Android tidak terkena CORS, jadi ini hanya berdampak pada klien web.
-const allowedOrigins = (process.env.CORS_ORIGINS || '')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-app.use(cors(allowedOrigins.length > 0 ? { origin: allowedOrigins } : undefined));
+
+app.use(cors(buildCorsOptions()));
 app.use(express.json({ limit: '100kb' }));
 
 app.get('/api/v1/health', async (req, res) => {

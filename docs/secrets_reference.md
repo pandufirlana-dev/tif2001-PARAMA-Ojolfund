@@ -9,7 +9,7 @@ Template: `server/.env.example`.
 | Variabel | Dipakai oleh | Keterangan |
 |---|---|---|
 | `PORT` | `server/src/index.js` | Port HTTP server (contoh: 5000) |
-| `DATABASE_URL` | `server/src/config/db.js` | Connection string PostgreSQL (Neon/Supabase), wajib `sslmode=require` |
+| `DATABASE_URL` | `server/src/config/db.js` | Connection string PostgreSQL (Neon/Supabase), jangan tambahkan `?sslmode=require` (menyebabkan error self-signed certificate; SSL sudah diatur di `db.js`) |
 | `JWT_SECRET` | `authController.js`, `verifyToken.js` | Kunci penandatangan JWT (masa berlaku token 24 jam) |
 | `NODE_ENV` | server | `development` atau `production` |
 | `SUPABASE_URL` | (rencana) modul upload media | URL proyek Supabase untuk Storage |

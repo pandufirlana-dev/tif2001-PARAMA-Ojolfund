@@ -2,12 +2,22 @@ const pool = require('../config/db');
 const { hashPassword, comparePassword } = require('../utils/password');
 const { generateToken } = require('../utils/token');
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const isText = (v) => typeof v === 'string';
 
 const register = async (req, res) => {
   const { name, email, password } = req.body;
 
   if (!name || !email || !password) {
     return res.status(400).json({ message: 'Name, email, dan password wajib diisi' });
+  }
+    if (!isText(name) || !isText(email) || !isText(password)) {
+    return res.status(400).json({ message: 'Name, email, dan password harus berupa teks' });
+  }
+  if (name.trim().length > 100 || email.length > 150) {
+    return res.status(400).json({ message: 'Name maksimal 100 dan email maksimal 150 karakter' });
+  }
+  if (Buffer.byteLength(password) > 72) {
+    return res.status(400).json({ message: 'Password maksimal 72 karakter' });
   }
   if (!EMAIL_REGEX.test(email)) {
     return res.status(400).json({ message: 'Format email tidak valid' });
@@ -40,7 +50,9 @@ const login = async (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ message: 'Email dan password wajib diisi' });
   }
-
+  if (!isText(email) || !isText(password)) {
+    return res.status(400).json({ message: 'Email dan password harus berupa teks' });
+  }
   try {
     const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
     const user = result.rows[0];

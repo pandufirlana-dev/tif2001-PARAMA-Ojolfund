@@ -2,8 +2,12 @@ name: Android Mobile CI
 
 # Tanpa filter 'paths' agar status check wajib (branch protection)
 # selalu dilaporkan pada setiap PR ke main.
+# Push ke main (hasil merge PR) ikut menjalankan alur ini agar APK terbaru
+# otomatis terbit sebagai artifact (T6: PR -> merge -> artifact produksi).
 on:
   pull_request:
+    branches: [ main ]
+  push:
     branches: [ main ]
   workflow_dispatch:
 
@@ -41,7 +45,21 @@ jobs:
         run: ./gradlew testDebugUnitTest --stacktrace
 
       - name: Build Debug APK
+        env:
+          # Alamat API live (Settings > Secrets and variables > Actions > Variables).
+          # Kosong berarti APK memakai 10.0.2.2 (emulator) dan tidak bisa terhubung ke server cloud.
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
         run: ./gradlew assembleDebug --stacktrace
+
+      - name: Verify production API URL baked into APK
+        if: github.event_name == 'push'
+        run: |
+          URL=$(grep -rh 'BASE_URL =' app/build/generated/source/buildConfig/debug | head -1)
+          echo "$URL"
+          if echo "$URL" | grep -Eq 'localhost|127\.0\.0\.1|10\.0\.2\.2'; then
+            echo "::error::APK hasil push ke main masih memakai alamat lokal. Isi variabel repository API_BASE_URL."
+            exit 1
+          fi
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

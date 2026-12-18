@@ -37,7 +37,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         // Perangkat fisik: isi api.base.url dengan IP LAN komputer (mis. http://192.168.1.10:5000/api/v1/).
         // Build produksi: isi api.base.url (atau variabel API_BASE_URL di CI) dengan URL https layanan live.

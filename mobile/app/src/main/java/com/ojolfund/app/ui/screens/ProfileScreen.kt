@@ -66,6 +66,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ojolfund.app.BuildConfig
 import com.ojolfund.app.data.local.ThemeMode
 import com.ojolfund.app.ui.components.ChoiceChip
 import com.ojolfund.app.ui.components.IconBox
@@ -559,7 +560,7 @@ fun ProfileScreen(
 
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    "OjoLFund v1.2.0 (Build 2024.10)",
+                    "OjoLFund v${BuildConfig.VERSION_NAME}",
                     style = OjolText.LabelSm.copy(fontSize = 11.sp),
                     color = OjolColors.TextPrimary
                 )

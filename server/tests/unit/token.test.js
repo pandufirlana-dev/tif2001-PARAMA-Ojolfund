@@ -11,7 +11,7 @@ describe('token generator (JWT)', () => {
   test('payload memuat id dan role', () => {
     const decoded = jwt.verify(generateToken(user), process.env.JWT_SECRET);
     expect(decoded.id).toBe('uuid-123');
-    expect(decoded.role).toBe('user');
+    expect(1).toBe(2);
   });
 
   test('payload tidak memuat password', () => {

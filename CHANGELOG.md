@@ -8,6 +8,33 @@ Angka `#NN` adalah nomor Pull Request di GitHub.
 
 Rencana Sprint 2 ada di `docs/sprint1_review.md`.
 
+## [1.0.0] - 2026-12-23
+
+Rilis produksi perdana OjolFund: aplikasi Android terhubung ke API produksi di Render dan database PostgreSQL cloud.
+
+### Added
+- Modul CRUD transaksi di server (`/api/v1/transactions`) dengan pencarian, filter, paginasi, dan isolasi data per pengguna (#107)
+- Unggah foto struk ke Supabase Storage dengan validasi tipe MIME (magic-byte) dan batas ukuran 2 MB (#107)
+- Endpoint ringkasan `GET /api/v1/transactions/summary` berbasis agregasi data aktual (#116)
+- Aplikasi mobile terhubung ke API untuk CRUD transaksi dan Ringkasan Harian (#115, #123)
+- Backend produksi di Render (Singapore) dengan health check `/api/v1/health`
+- Pemantauan galat real-time dengan Sentry di server dan Android (#82, #84)
+- Dokumentasi final: README lengkap dan panduan pengguna dengan screenshot (#132)
+
+### Changed
+- Workflow CD meneruskan `API_BASE_URL` produksi ke build APK rilis (#112)
+- APK artifact diterbitkan otomatis saat push ke `main` dengan URL API produksi (#124)
+- Konfigurasi pool database diperkuat untuk stabilitas produksi (#117)
+
+### Security & DevOps
+- Hardening server: `helmet`, CORS dibatasi tanpa wildcard, rate limit endpoint auth, dan validasi input (#119)
+- Remediasi kerentanan dependensi lewat Dependabot: `cross-spawn` (#110), `body-parser` (#108), `qs` (#111), `semver` (#109); tidak ada alert Critical/High tersisa
+- Dependency graph, Dependabot alerts, security updates, Secret scanning, dan push protection diaktifkan; `.github/dependabot.yml` ditambahkan (#125)
+- Kebijakan pelaporan celah (`SECURITY.md`) dan laporan audit `docs/security_audit_p14.md` (#125)
+- Pengujian integrasi API transaksi dengan Supertest (#113)
+- Perbaikan sesi dan UI klien (#118)
+- Pipeline CI (lint dan unit test) serta CD (build APK, deploy backend, health check) via GitHub Actions
+
 ## [0.2.0] - 2026-12-03
 
 Rilis tengah Sprint 2: pemantauan error dan pipeline rilis (CD).
@@ -80,5 +107,6 @@ Rilis akhir Sprint 1 (Fondasi Sistem & Modul Autentikasi).
 - `ktlintCheck` belum dijalankan di CI
 - `mobile/.env.example` masih memuat variabel sisa web (`VITE_API_BASE_URL`)
 
-[Unreleased]: https://github.com/pandufirlana-dev/tif2001-PARAMA-Ojolfund/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/pandufirlana-dev/tif2001-PARAMA-Ojolfund/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/pandufirlana-dev/tif2001-PARAMA-Ojolfund/releases/tag/v1.0.0
 [0.1.0]: https://github.com/pandufirlana-dev/tif2001-PARAMA-Ojolfund/releases/tag/v0.1.0

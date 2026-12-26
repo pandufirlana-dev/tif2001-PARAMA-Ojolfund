@@ -7,6 +7,7 @@ const { rateLimit } = require('express-rate-limit');
 const pool = require('./config/db');
 const authRoutes = require('./routes/authRoutes');
 const transactionRoutes = require('./routes/transactionRoutes');
+const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 app.disable('x-powered-by');
@@ -40,6 +41,7 @@ app.get('/api/v1/health', async (req, res) => {
 
 app.use('/api/v1/auth', authLimiter, authRoutes);
 app.use('/api/v1/transactions', transactionRoutes);
+app.use('/api/v1/admin', adminRoutes);
 
 // Endpoint uji Sentry: hanya aktif di luar production, atau jika ENABLE_SENTRY_TEST=true.
 if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_SENTRY_TEST === 'true') {

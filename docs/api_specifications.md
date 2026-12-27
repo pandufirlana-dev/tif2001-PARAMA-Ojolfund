@@ -380,7 +380,7 @@ Rumus: `income_net = income_gross - commission_total`, `profit = income_net - ex
 `share_percent` adalah porsi pendapatan bersih platform terhadap total bersih seluruh platform.
 Galat: 400 (`date_from` atau `date_to` tidak valid), 401, 500.
 
-Belum tersedia di API ini (membutuhkan tabel shift dan kendaraan di tahap berikutnya): order batal, durasi on-bid,
+Tersedia di `GET /reports` (bagian 22) berkat tabel shift dan kendaraan. Belum tersedia: order batal, durasi on-bid,
 jarak tempuh, dan efisiensi km per liter.
 
 ## 13. Khusus admin: `GET /admin/users`
@@ -410,3 +410,131 @@ Daftar maksimal 100 pengguna terbaru, tanpa kolom `password`. Butuh header `Auth
 | 500    | Kesalahan server              | `{ "message": "Terjadi kesalahan pada server" }`                  |
 
 Akun admin dibuat dengan mengubah kolom `role` langsung di database: `UPDATE users SET role = 'admin' WHERE email = '<email>';`
+
+---
+
+# Modul lanjutan (v1.0.0, tanpa modul Komunitas)
+
+Semua endpoint di bawah ini memerlukan `Authorization: Bearer <token>` dan **hanya menyentuh data milik pemilik token** (data orang lain terlihat seperti `404`, dan menautkan ID milik orang lain ditolak `400 "<field> tidak ditemukan"`). Format galat sama dengan bagian 7. Server hanya menyimpan data mentah; angka turunan (progres amplop, "disisihkan per hari", persen target) dihitung di aplikasi.
+
+## 14. Pola CRUD standar
+
+Berlaku untuk `vehicles`, `service-reminders`, `fuel-logs`, `shifts`, `envelopes`, `bills`:
+
+| Metode | Path | Hasil |
+| ------ | ---- | ----- |
+| GET | `/<sumber>?page=&limit=` (+ filter sumber itu) | `200 { data: [...], pagination }` (default 10, maks 50) |
+| POST | `/<sumber>` | `201 { message, data }` |
+| GET | `/<sumber>/:id` | `200 { data }` / `404` |
+| PUT | `/<sumber>/:id` | `200 { message, data }` (mengganti seluruh isian; field opsional yang tidak dikirim menjadi `null`/bawaan, kecuali yang bertanda "dipertahankan") |
+| DELETE | `/<sumber>/:id` | `200 { message }` / `404` |
+
+Validasi gagal `400 { message }`, ID bukan UUID `400 "ID tidak valid"`. Setiap respons berisi `id`, `created_at`, `updated_at`. Tanggal `YYYY-MM-DD`, waktu ISO 8601, uang bilangan bulat rupiah.
+
+## 15. Kendaraan: `/vehicles`
+
+| Field | Tipe | Aturan |
+| ----- | ---- | ------ |
+| `name` | string | wajib, maks 100 |
+| `plate` | string | opsional, maks 20 |
+| `odometer_km` | integer | bawaan 0, 0 s.d. 10.000.000 |
+| `standard_km_per_l` | number | opsional, 0,1 s.d. 100 |
+
+## 16. Pengingat servis: `/service-reminders`
+
+Filter: `vehicle_id`. Urut: jatuh tempo terdekat.
+
+| Field | Tipe | Aturan |
+| ----- | ---- | ------ |
+| `vehicle_id` | UUID | wajib, kendaraan milik sendiri |
+| `name` | string | wajib, maks 100 (mis. "Oli Mesin MPX2") |
+| `interval_km` | integer | opsional, 1 s.d. 1.000.000 |
+| `last_service_km` | integer | opsional |
+| `due_date` | date | opsional |
+| `notes` | string | opsional, maks 500 |
+
+## 17. Catatan BBM: `/fuel-logs`
+
+Filter: `vehicle_id`, `date_from`, `date_to` (hari WIB). Urut: terbaru. Server tidak membuat transaksi otomatis; aplikasi boleh mengirim `transaction_id` dari transaksi `bbm` yang ia buat sendiri.
+
+| Field | Tipe | Aturan |
+| ----- | ---- | ------ |
+| `vehicle_id`, `transaction_id` | UUID | opsional, milik sendiri |
+| `fuel_type` | string | wajib: `pertalite`, `pertamax`, `shell_super`, `lainnya` |
+| `price_per_liter` | integer | wajib, 1 s.d. 1.000.000 |
+| `amount` | integer | wajib, rupiah dibayar |
+| `odometer_km` | integer | opsional |
+| `station` | string | opsional, maks 100 |
+| `payment_method` | string | `tunai` (bawaan), `dompet`, `qris`, `debit` |
+| `notes` | string | opsional, maks 500 |
+| `filled_at` | ISO 8601 | opsional, bawaan sekarang (dipertahankan saat PUT) |
+
+Respons menambah `liters` = `amount / price_per_liter` (2 desimal).
+
+## 18. Shift: `/shifts`
+
+Filter: `vehicle_id`, `date_from`, `date_to`. Satu driver hanya boleh punya **satu shift aktif** (`ended_at` kosong); memulai yang kedua → `409 "Masih ada shift yang sedang berjalan, selesaikan dulu"`.
+
+| Field | Tipe | Aturan |
+| ----- | ---- | ------ |
+| `vehicle_id` | UUID | opsional |
+| `started_at` | ISO 8601 | bawaan sekarang (dipertahankan saat PUT) |
+| `ended_at` | ISO 8601 | opsional, tidak boleh sebelum `started_at` |
+| `paused_at` | ISO 8601 | opsional |
+| `paused_total_seconds` | integer | bawaan 0 |
+| `notes` | string | opsional |
+
+Respons menambah `is_active` dan `duration_seconds` (durasi bersih tanpa jeda).
+
+Rute khusus (jam server jadi acuan; sebaiknya dipakai daripada PUT):
+
+| Metode | Path | Hasil |
+| ------ | ---- | ----- |
+| GET | `/shifts/active` | `200 { data: shift \| null }` |
+| POST | `/shifts/:id/pause` | jeda; `409` bila sudah dijeda atau selesai |
+| POST | `/shifts/:id/resume` | lanjut (menambah `paused_total_seconds`); `409` bila tidak sedang dijeda |
+| POST | `/shifts/:id/finish` | selesai; `409` bila sudah selesai |
+
+Transaksi (bagian 9) kini menerima `shift_id` (opsional, shift milik sendiri) dan mengembalikannya; `GET /transactions?shift_id=<uuid>` menyaring per shift. Via `PUT`, `shift_id` yang tidak dikirim dibiarkan (tidak bisa dilepas lewat PUT).
+
+## 19. Rencana: `GET /plan`, `PUT /plan`
+
+`PUT` body `{ "monthly_target": 6000000, "emergency_target": 3000000 }` (integer >= 0, bawaan 0), `200 { message, data }`. `GET` mengembalikan `{ data: { monthly_target, emergency_target, updated_at } }` (nol bila belum pernah disimpan).
+
+## 20. Amplop dan tagihan: `/envelopes`, `/bills`
+
+`/envelopes`: `title` (wajib, maks 100), `amount` (wajib, anggaran), `spent` (bawaan 0), `notes`.
+
+`/bills` (cicilan/leasing dan tagihan; filter `kind`, `paid`): `kind` (`leasing` atau `bill`, bawaan `bill`), `name` (wajib), `amount` (wajib, >= 1), `due_date` (opsional), `paid` (boolean, bawaan false). Urut: belum lunas dulu, jatuh tempo terdekat.
+
+## 21. Dana darurat: `GET /savings`, `POST /savings`
+
+Buku besar tambah-saja (tanpa ubah/hapus). `POST` body `{ "amount": 200000, "notes": "...", "occurred_at": "..." }`: positif = setoran, negatif = penarikan, `0` ditolak. Penarikan melebihi saldo → `400 "Saldo dana darurat tidak cukup"`. `201 { data: { id, amount, notes, occurred_at, balance } }`.
+`GET` → `{ data: { balance, entries: [50 terbaru] } }`.
+
+## 22. Laporan: `GET /reports`
+
+Query: `period` = `weekly` (bawaan) | `monthly` | `custom`.
+- `weekly`: Senin-Minggu pekan yang memuat `date` (bawaan hari ini WIB).
+- `monthly`: bulan kalender yang memuat `date`.
+- `custom`: `date_from` dan `date_to` wajib, maksimal 366 hari.
+
+```json
+{ "data": {
+  "period": "weekly", "date_from": "2026-12-21", "date_to": "2026-12-27",
+  "income_gross": 230000, "commission_total": 46000, "income_net": 184000,
+  "expense_total": 25000, "profit": 159000,
+  "previous": { "date_from": "2026-12-14", "date_to": "2026-12-20", "profit": 0 },
+  "delta_amount": 159000, "delta_percent": null,
+  "work_seconds": 26630, "profit_per_hour": 21495,
+  "distance_km": 100, "liters": 2, "km_per_l": 50,
+  "best_day": { "date": "2026-12-21", "profit": 80000 },
+  "bars": [ { "label": "2026-12-21", "gross": 100000, "net": 80000 } ]
+} }
+```
+
+- `profit` = pemasukan bersih (setelah komisi) - pengeluaran. Bar `gross` = pemasukan kotor, `net` = laba hari itu.
+- `previous`: periode pembanding (weekly/custom: rentang sama panjang tepat sebelumnya; monthly: bulan sebelumnya). `delta_percent` = `null` bila laba periode lalu 0.
+- `bars`: satu per hari (weekly, custom <= 31 hari); per pekan dengan label hari Senin (monthly, custom > 31 hari). Hari tanpa data bernilai 0.
+- `work_seconds`: total durasi bersih shift yang dimulai pada rentang itu; `profit_per_hour` `null` bila 0.
+- `distance_km`, `liters`, `km_per_l`: dari catatan BBM ber-odometer dalam rentang (metode tangki-penuh: liter pengisian terakhir tidak dihitung); `null` bila kurang dari 2 catatan.

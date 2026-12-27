@@ -1,9 +1,13 @@
 require('dotenv').config();
 const { Pool } = require('pg');
 
+// shortcut: hanya mengenali localhost/127.0.0.1; host lain (mis. container Docker) tetap memakai SSL.
+const isLocal = /@(localhost|127\.0\.0\.1)(:|\/|$)/.test(process.env.DATABASE_URL || '');
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  // PostgreSQL lokal biasanya tanpa SSL; Supabase wajib SSL.
+  ssl: isLocal ? false : { rejectUnauthorized: false },
   // Batas koneksi kecil: paket gratis Supabase dan Render punya jatah koneksi terbatas.
   max: Number(process.env.DB_POOL_MAX) || 5,
   idleTimeoutMillis: 30000,

@@ -145,9 +145,13 @@ const makeCrud = (cfg) => {
     const params = [req.user.id];
     for (const name of filters) {
       if (isBlank(req.query[name])) continue;
+      const field = fields.find((f) => f.name === name);
+      // Query string selalu teks, jadi "true"/"false" diubah ke boolean dulu.
+      const raw =
+        field.type === 'bool' ? { true: true, false: false }[req.query[name]] : req.query[name];
       const result = checkField(
-        { ...fields.find((f) => f.name === name), required: true },
-        req.query[name],
+        { ...field, required: true },
+        raw === undefined ? req.query[name] : raw,
       );
       if (result.error) return res.status(400).json({ message: result.error });
       params.push(result.value);

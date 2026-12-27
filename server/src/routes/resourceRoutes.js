@@ -3,6 +3,7 @@ const verifyToken = require('../middlewares/verifyToken');
 const { mountCrud } = require('../utils/resource');
 const vehicle = require('../controllers/vehicleController');
 const shift = require('../controllers/shiftController');
+const plan = require('../controllers/planController');
 
 const router = express.Router();
 
@@ -23,5 +24,12 @@ resource('/shifts', shift.shifts, (sub) => {
   sub.post('/:id/resume', shift.resume);
   sub.post('/:id/finish', shift.finish);
 });
+resource('/envelopes', plan.envelopes);
+resource('/bills', plan.bills);
+
+router.get('/plan', verifyToken, plan.getPlan);
+router.put('/plan', verifyToken, plan.putPlan);
+router.get('/savings', verifyToken, plan.listSavings);
+router.post('/savings', verifyToken, plan.addSaving);
 
 module.exports = router;

@@ -1,11 +1,10 @@
 const pool = require('../config/db');
 const serverError = require('./serverError');
 const { parsePagination, parseDateRange } = require('./query');
+const { isUuid } = require('./uuid');
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
-const isUuid = (value) => typeof value === 'string' && UUID_REGEX.test(value);
 const isDate = (value) =>
   typeof value === 'string' &&
   DATE_REGEX.test(value) &&

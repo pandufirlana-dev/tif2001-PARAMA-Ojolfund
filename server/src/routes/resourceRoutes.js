@@ -2,6 +2,7 @@ const express = require('express');
 const verifyToken = require('../middlewares/verifyToken');
 const { mountCrud } = require('../utils/resource');
 const vehicle = require('../controllers/vehicleController');
+const shift = require('../controllers/shiftController');
 
 const router = express.Router();
 
@@ -16,5 +17,11 @@ const resource = (path, crud, setup) => {
 resource('/vehicles', vehicle.vehicles);
 resource('/service-reminders', vehicle.serviceReminders);
 resource('/fuel-logs', vehicle.fuelLogs);
+resource('/shifts', shift.shifts, (sub) => {
+  sub.get('/active', shift.getActive); // sebelum '/:id'
+  sub.post('/:id/pause', shift.pause);
+  sub.post('/:id/resume', shift.resume);
+  sub.post('/:id/finish', shift.finish);
+});
 
 module.exports = router;

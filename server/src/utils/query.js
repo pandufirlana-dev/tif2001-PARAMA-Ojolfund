@@ -1,3 +1,4 @@
+const { isUuid } = require('./uuid');
 const { TYPES, ALL_CATEGORIES, PLATFORMS } = require('./transactionValidation');
 
 const DEFAULT_LIMIT = 10;
@@ -77,6 +78,11 @@ const parseTransactionFilters = (query) => {
       return { error: `Search maksimal ${MAX_SEARCH_LENGTH} karakter` };
     }
     if (search) filters.search = search;
+  }
+
+  if (query.shift_id !== undefined && query.shift_id !== '') {
+    if (!isUuid(query.shift_id)) return { error: 'Filter shift_id bukan ID yang valid' };
+    filters.shiftId = query.shift_id;
   }
 
   const range = parseDateRange(query);

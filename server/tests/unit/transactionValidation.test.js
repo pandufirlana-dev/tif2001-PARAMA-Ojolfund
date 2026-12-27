@@ -113,3 +113,13 @@ describe('validateTransactionInput', () => {
     expect(value.occurred_at).toBe('2026-11-26T08:00:00.000Z');
   });
 });
+
+describe('shift_id (opsional)', () => {
+  const base = { type: 'income', amount: 10000 };
+  test('kosong → null, UUID valid diterima, selain itu ditolak', () => {
+    expect(validateTransactionInput(base).value.shift_id).toBeNull();
+    const id = '33333333-3333-4333-8333-333333333333';
+    expect(validateTransactionInput({ ...base, shift_id: id }).value.shift_id).toBe(id);
+    expect(validateTransactionInput({ ...base, shift_id: 'x' }).error).toBe('Shift_id bukan ID yang valid');
+  });
+});

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,22 +28,14 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lightbulb
-import androidx.compose.material.icons.filled.PieChart
-import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.TrendingUp
-import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,29 +46,34 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ojolfund.app.data.PeriodReport
 import com.ojolfund.app.data.ReportBar
 import com.ojolfund.app.data.ReportData
+import com.ojolfund.app.data.ReportPeriod
 import com.ojolfund.app.data.formatNumber
 import com.ojolfund.app.data.formatRupiah
+import com.ojolfund.app.ui.components.AnimatedEmptyState
 import com.ojolfund.app.ui.components.DetailHeader
+import com.ojolfund.app.ui.components.ErrorState
 import com.ojolfund.app.ui.components.IconBox
 import com.ojolfund.app.ui.components.OjolCard
 import com.ojolfund.app.ui.components.Pill
 import com.ojolfund.app.ui.components.PrimaryButton
+import com.ojolfund.app.ui.components.ShimmerBox
 import com.ojolfund.app.ui.components.SoftButton
-import com.ojolfund.app.ui.components.growX
 import com.ojolfund.app.ui.components.rememberGrow
 import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
+import com.ojolfund.app.viewmodel.ReportViewModel
 
-/** Analisis & Laporan: tren pendapatan, jam gacor, efisiensi platform, dan ekspor dokumen. */
+/** Analisis & Laporan: untung bersih, tren, dan penyusutan dari GET /reports. */
 @Composable
-fun ReportScreen(onBack: () -> Unit) {
+fun ReportScreen(onBack: () -> Unit, vm: ReportViewModel = viewModel(factory = ReportViewModel.Factory)) {
     val context = LocalContext.current
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-    val period = ReportData.periods[tab]
+    val state by vm.state.collectAsState()
+    val report = state.report
 
     Column(Modifier.fillMaxSize().background(OjolColors.Canvas)) {
         DetailHeader(
@@ -90,7 +86,7 @@ fun ReportScreen(onBack: () -> Unit) {
                     size = 40.dp,
                     radius = 20.dp,
                     modifier = Modifier.clickable {
-                        context.toast("Laporan dihitung dari catatan order dan biaya operasionalmu")
+                        context.toast("Laporan dihitung dari transaksi, shift, dan catatan BBM-mu")
                     }
                 )
             }
@@ -103,55 +99,81 @@ fun ReportScreen(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            PeriodTabs(selected = tab, onSelect = { tab = it })
+            PeriodTabs(selected = state.period, onSelect = vm::selectPeriod)
+            RangeSelector(
+                label = report?.rangeLabel ?: "Memuat...",
+                canNext = !state.isCurrent,
+                onPrev = vm::previous,
+                onNext = vm::next
+            )
 
-            OjolCard(padding = 10.dp) {
-                Row(
-                    Modifier.fillMaxWidth().clickable { context.toast("Pemilih rentang tanggal (demo)") },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Periode sebelumnya",
-                        tint = OjolColors.TextVariant,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Filled.CalendarMonth,
-                            contentDescription = null,
-                            tint = OjolColors.Primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(period.rangeLabel, style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-                    }
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Periode berikutnya",
-                        tint = OjolColors.TextVariant,
-                        modifier = Modifier.size(20.dp)
+            when {
+                state.loading -> ReportSkeleton()
+                state.error != null -> ErrorState(message = state.error.orEmpty(), onRetry = vm::retry)
+                report == null || report.isEmpty -> AnimatedEmptyState(
+                    icon = Icons.Filled.CalendarMonth,
+                    title = "Belum ada catatan",
+                    subtitle = "Belum ada order atau pengeluaran pada periode ini.",
+                    modifier = Modifier.fillMaxWidth().testTag("report_empty")
+                )
+                else -> {
+                    ReportHero(report)
+                    TrendCard(report)
+                    if (report.distanceKm > 0) DepreciationCard(report.distanceKm)
+                    ExportCard(
+                        onPdf = { context.toast("Rekap PDF Bank-Ready disiapkan (demo)") },
+                        onExcel = { context.toast("Excel dikirim ke email (demo)") }
                     )
                 }
             }
+        }
+    }
+}
 
-            ReportHero(period)
-            TrendCard(period)
-            PeakHoursCard()
-            PlatformEfficiencyCard()
-            DepreciationCard(period.distanceKm)
-
-            ExportCard(
-                onPdf = { context.toast("Rekap PDF Bank-Ready disiapkan (demo)") },
-                onExcel = { context.toast("Excel dikirim ke email (demo)") }
+@Composable
+private fun RangeSelector(label: String, canNext: Boolean, onPrev: () -> Unit, onNext: () -> Unit) {
+    OjolCard(padding = 10.dp) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Periode sebelumnya",
+                tint = OjolColors.TextVariant,
+                modifier = Modifier.size(20.dp).clickable(onClick = onPrev).testTag("report_prev")
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.CalendarMonth,
+                    contentDescription = null,
+                    tint = OjolColors.Primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(label, style = OjolText.LabelLg, color = OjolColors.TextPrimary)
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = "Periode berikutnya",
+                tint = OjolColors.TextVariant.copy(alpha = if (canNext) 1f else DISABLED_ALPHA),
+                modifier = Modifier.size(20.dp).clickable(enabled = canNext, onClick = onNext).testTag("report_next")
             )
         }
     }
 }
 
 @Composable
-private fun PeriodTabs(selected: Int, onSelect: (Int) -> Unit) {
+private fun ReportSkeleton() {
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.testTag("report_loading")) {
+        ShimmerBox(Modifier.fillMaxWidth().height(SKELETON_HERO.dp))
+        ShimmerBox(Modifier.fillMaxWidth().height(SKELETON_TREND.dp))
+    }
+}
+
+@Composable
+private fun PeriodTabs(selected: ReportPeriod, onSelect: (ReportPeriod) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -159,20 +181,20 @@ private fun PeriodTabs(selected: Int, onSelect: (Int) -> Unit) {
             .background(OjolColors.GrayBox2)
             .padding(4.dp)
     ) {
-        ReportData.tabs.forEachIndexed { i, label ->
-            val active = i == selected
+        ReportPeriod.values().forEach { period ->
+            val active = period == selected
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(11.dp))
                     .background(if (active) OjolColors.Card else Color.Transparent)
-                    .clickable { onSelect(i) }
+                    .clickable { onSelect(period) }
                     .padding(vertical = 10.dp)
-                    .testTag("report_tab_$i"),
+                    .testTag("report_tab_${period.ordinal}"),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    label,
+                    period.label,
                     style = OjolText.LabelLg,
                     color = if (active) OjolColors.Primary else OjolColors.TextVariant
                 )
@@ -191,7 +213,7 @@ private fun ReportHero(period: PeriodReport) {
                 color = OjolColors.TextVariant,
                 modifier = Modifier.weight(1f)
             )
-            Pill(period.deltaLabel, bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep, icon = Icons.Filled.TrendingUp)
+            Pill(period.deltaLabel, bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep)
         }
         Spacer(Modifier.height(4.dp))
         Text(
@@ -341,186 +363,11 @@ private fun BarChart(bars: List<ReportBar>) {
 private const val CHART_HEIGHT = 150
 private const val BAR_STAGGER_MS = 80
 private const val MIN_BAR = 12
+private const val DISABLED_ALPHA = 0.3f
+private const val SKELETON_HERO = 190
+private const val SKELETON_TREND = 260
 
 private fun compactK(value: Long): String = (value / 1_000).toString() + "k"
-
-private data class PeakHour(
-    val icon: ImageVector,
-    val time: String,
-    val place: String,
-    val rate: Long,
-    val tag: String,
-    val highlight: Boolean
-)
-
-@Composable
-private fun PeakHoursCard() {
-    val rows = listOf(
-        PeakHour(
-            Icons.Filled.Schedule,
-            "Pagi (06:00 - 09:00)",
-            "Rute Stasiun & Sentra Kantor",
-            32_000,
-            "Stabil",
-            false
-        ),
-        PeakHour(
-            Icons.Filled.Restaurant,
-            "Siang (11:30 - 13:30)",
-            "Gacor Food & Minuman Dingin",
-            41_500,
-            "Tertinggi",
-            true
-        ),
-        PeakHour(
-            Icons.Filled.TwoWheeler,
-            "Sore Sibuk (17:00 - 20:00)",
-            "Jam Pulang Kerja & Hujan",
-            38_000,
-            "Tarif Surge",
-            false
-        )
-    )
-    OjolCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Filled.TrendingUp,
-                contentDescription = null,
-                tint = OjolColors.Primary,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Peta Jam Paling Gacor",
-                style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.weight(1f)
-            )
-            Text("Efisiensi/Jam", style = OjolText.LabelMd, color = OjolColors.TextVariant)
-        }
-        Spacer(Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            rows.forEach { r ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (r.highlight) OjolColors.AquaSoft else OjolColors.GrayBox)
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconBox(r.icon, size = 36.dp, radius = 18.dp, iconSize = 20.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(r.time, style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-                            if (r.highlight) {
-                                Spacer(Modifier.width(4.dp))
-                                Icon(
-                                    Icons.Filled.Star,
-                                    contentDescription = null,
-                                    tint = OjolColors.Warning,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                            }
-                        }
-                        Text(r.place, style = OjolText.BodySm, color = OjolColors.TextVariant)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("Rp " + formatNumber(r.rate), style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                        Text("/jam", style = OjolText.BodySm, color = OjolColors.TextVariant)
-                        Text(r.tag, style = OjolText.LabelMd, color = OjolColors.Primary)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(OjolColors.GrayBox2)
-                .padding(12.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Icon(
-                Icons.Filled.Lightbulb,
-                contentDescription = null,
-                tint = OjolColors.PrimaryDeep,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Saran Rute AI: Waktu paling optimal Anda minggu ini adalah Jumat & Sabtu sore di koridor " +
-                    "perkantoran Jaksel. Efisiensi bahan bakar naik 14% jika fokus pesanan makanan di siang hari.",
-                style = OjolText.BodySm,
-                color = OjolColors.TextPrimary
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlatformEfficiencyCard() {
-    OjolCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Efisiensi Platform Mitra",
-                style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                Icons.Filled.PieChart,
-                contentDescription = null,
-                tint = OjolColors.TextVariant,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        Spacer(Modifier.height(8.dp))
-        val grow = rememberGrow(delayMillis = 200)
-        Row(
-            Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).growX(grow),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Box(Modifier.weight(54f).fillMaxHeight().background(OjolColors.Primary))
-            Box(Modifier.weight(34f).fillMaxHeight().background(OjolColors.Emerald))
-            Box(Modifier.weight(12f).fillMaxHeight().background(OjolColors.Warning))
-        }
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PlatformRow("GoRide / Food", "54% Porsi Order", 980_000, "Potongan Komisi: 15%", "4.95 Rating")
-            PlatformRow(
-                "GrabBike / Food",
-                "34% Porsi Order",
-                580_000,
-                "Potongan Komisi: 20%",
-                "Order Reguler Konsisten"
-            )
-            PlatformRow("Maxim", "12% Porsi Order", 190_000, "Komisi: 12% (Terendah)", "Margin Bersih 88%")
-        }
-    }
-}
-
-@Composable
-private fun PlatformRow(name: String, share: String, net: Long, commission: String, note: String) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(OjolColors.GrayBox)
-            .padding(12.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(name, style = OjolText.LabelLg, color = OjolColors.Primary)
-            Spacer(Modifier.width(6.dp))
-            Text(share, style = OjolText.BodySm, color = OjolColors.TextVariant, modifier = Modifier.weight(1f))
-            Text("Rp " + formatNumber(net), style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(commission, style = OjolText.BodySm, color = OjolColors.TextVariant)
-            Text(note, style = OjolText.LabelMd, color = OjolColors.TextPrimary)
-        }
-    }
-}
 
 @Composable
 private fun DepreciationCard(distanceKm: Int) {
@@ -538,7 +385,7 @@ private fun DepreciationCard(distanceKm: Int) {
                 Text("Proteksi Aset & Dana Servis Riil", style = OjolText.BodySm, color = OjolColors.TextVariant)
             }
             Text(
-                "Odo: ${formatNumber(distanceKm.toLong())} km",
+                "Jarak: ${formatNumber(distanceKm.toLong())} km",
                 style = OjolText.BodySm,
                 color = OjolColors.TextVariant
             )
@@ -578,7 +425,7 @@ private fun DepreciationCard(distanceKm: Int) {
             )
             Spacer(Modifier.width(6.dp))
             Text(
-                "Dana ini diamankan otomatis di kantong Perawatan Motor untuk antisipasi oli, kampas rem, & ban.",
+                "Perkiraan dana perawatan motor (oli, kampas rem, ban) dari jarak tempuh periode ini.",
                 style = OjolText.BodySm,
                 color = OjolColors.TextVariant
             )

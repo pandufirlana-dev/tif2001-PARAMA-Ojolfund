@@ -88,7 +88,7 @@ describe('createTransaction', () => {
     expect(data.commission_percent).toBe(20);
     expect(pool.query.mock.calls[0][1]).toEqual([
       USER_ID, 'income', 'order', 'gojek', 22500, 20, 'dompet',
-      'Tebet ke Senayan', 'Termasuk tip', null,
+      'Tebet ke Senayan', 'Termasuk tip', null, null,
     ]);
   });
 
@@ -269,8 +269,8 @@ describe('updateTransaction', () => {
 
     expect(res.status).toHaveBeenCalledWith(200);
     const params = pool.query.mock.calls[0][1];
-    expect(params[9]).toBe(TX_ID);
-    expect(params[10]).toBe(USER_ID);
+    expect(params[10]).toBe(TX_ID);
+    expect(params[11]).toBe(USER_ID);
   });
 
   test('F09 ID tidak ada → 404', async () => {

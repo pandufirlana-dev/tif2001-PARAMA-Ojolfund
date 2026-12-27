@@ -1,3 +1,5 @@
+const { isUuid } = require('./uuid');
+
 const TYPES = ['income', 'expense'];
 const INCOME_CATEGORIES = ['order', 'tip', 'bonus'];
 const EXPENSE_CATEGORIES = ['bbm', 'parkir', 'makan', 'paket_data', 'servis', 'lainnya'];
@@ -83,6 +85,11 @@ const validateTransactionInput = (body) => {
     occurredAt = new Date(input.occurred_at).toISOString();
   }
 
+  // shift_id opsional; kepemilikannya dicek di controller.
+  if (!isBlank(input.shift_id) && !isUuid(input.shift_id)) {
+    return { error: 'Shift_id bukan ID yang valid' };
+  }
+
   return {
     value: {
       type,
@@ -94,6 +101,7 @@ const validateTransactionInput = (body) => {
       title: titleResult.text,
       notes: notesResult.text,
       occurred_at: occurredAt,
+      shift_id: isBlank(input.shift_id) ? null : input.shift_id,
     },
   };
 };

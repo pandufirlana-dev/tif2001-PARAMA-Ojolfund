@@ -41,6 +41,7 @@ const toTransaction = (row) => {
     title: row.title,
     notes: row.notes,
     receipt_url: row.receipt_url,
+    shift_id: row.shift_id,
     occurred_at: row.occurred_at,
     created_at: row.created_at,
     updated_at: row.updated_at,
@@ -68,6 +69,7 @@ const listTransactions = async (req, res) => {
   if (filters.type) addCondition('type = ?', filters.type);
   if (filters.category) addCondition('(category = ? OR platform = ?)', filters.category);
   if (filters.platform) addCondition('platform = ?', filters.platform);
+  if (filters.shiftId) addCondition('shift_id = ?', filters.shiftId);
   if (filters.search) {
     addCondition(
       `(COALESCE(title, '') ILIKE ? OR COALESCE(notes, '') ILIKE ? OR category ILIKE ? ` +
@@ -125,16 +127,29 @@ const getTransaction = async (req, res) => {
   }
 };
 
+// Shift yang ditautkan harus milik user yang sama.
+const shiftNotOwned = async (shiftId, userId) => {
+  if (!shiftId) return false;
+  const found = await pool.query('SELECT 1 FROM shifts WHERE id = $1 AND user_id = $2', [
+    shiftId,
+    userId,
+  ]);
+  return found.rows.length === 0;
+};
+
 const createTransaction = async (req, res) => {
   const { error, value } = validateTransactionInput(req.body);
   if (error) return res.status(400).json({ message: error });
 
   try {
+    if (await shiftNotOwned(value.shift_id, req.user.id)) {
+      return res.status(400).json({ message: 'shift_id tidak ditemukan' });
+    }
     const result = await pool.query(
       `INSERT INTO transactions
          (user_id, type, category, platform, amount, commission_percent,
-          payment_method, title, notes, occurred_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10::timestamptz, NOW()))
+          payment_method, title, notes, occurred_at, shift_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, COALESCE($10::timestamptz, NOW()), $11)
        RETURNING *`,
       [
         req.user.id,
@@ -147,6 +162,7 @@ const createTransaction = async (req, res) => {
         value.title,
         value.notes,
         value.occurred_at,
+        value.shift_id,
       ],
     );
     return res
@@ -168,12 +184,16 @@ const updateTransaction = async (req, res) => {
   if (error) return res.status(400).json({ message: error });
 
   try {
+    if (await shiftNotOwned(value.shift_id, req.user.id)) {
+      return res.status(400).json({ message: 'shift_id tidak ditemukan' });
+    }
     const result = await pool.query(
       `UPDATE transactions
        SET type = $1, category = $2, platform = $3, amount = $4, commission_percent = $5,
            payment_method = $6, title = $7, notes = $8,
-           occurred_at = COALESCE($9::timestamptz, occurred_at), updated_at = NOW()
-       WHERE id = $10 AND user_id = $11
+           occurred_at = COALESCE($9::timestamptz, occurred_at),
+           shift_id = COALESCE($10, shift_id), updated_at = NOW()
+       WHERE id = $11 AND user_id = $12
        RETURNING *`,
       [
         value.type,
@@ -185,6 +205,8 @@ const updateTransaction = async (req, res) => {
         value.title,
         value.notes,
         value.occurred_at,
+        // shortcut: shift_id tidak bisa dikosongkan lewat PUT (null = biarkan), upgrade bila perlu "lepas dari shift".
+        value.shift_id,
         id,
         req.user.id,
       ],

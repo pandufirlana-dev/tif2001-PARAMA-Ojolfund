@@ -23,11 +23,13 @@ Semua request dan respons berformat JSON (`Content-Type: application/json`).
 }
 ```
 
-| Field    | Tipe   | Wajib | Aturan                         |
-| -------- | ------ | ----- | ------------------------------ |
-| name     | string | Ya    | Tidak boleh kosong             |
-| email    | string | Ya    | Format email valid, harus unik |
-| password | string | Ya    | Minimal 8 karakter             |
+| Field    | Tipe   | Wajib | Aturan                                                |
+| -------- | ------ | ----- | ----------------------------------------------------- |
+| name     | string | Ya    | Tidak boleh kosong, maksimal 100 karakter             |
+| email    | string | Ya    | Format email valid, harus unik, maksimal 150 karakter |
+| password | string | Ya    | 8 sampai 72 karakter (batas bcrypt)                   |
+
+Semua field harus bertipe teks (string).
 
 **Respons sukses: 201 Created**
 
@@ -46,13 +48,17 @@ Semua request dan respons berformat JSON (`Content-Type: application/json`).
 
 **Respons galat**
 
-| Status | Kondisi                         | Body                                                     |
-| ------ | ------------------------------- | -------------------------------------------------------- |
-| 400    | Ada field kosong                | `{ "message": "Name, email, dan password wajib diisi" }` |
-| 400    | Format email tidak valid        | `{ "message": "Format email tidak valid" }`              |
-| 400    | Password kurang dari 8 karakter | `{ "message": "Password minimal 8 karakter" }`           |
-| 409    | Email sudah terdaftar           | `{ "message": "Email sudah terdaftar" }`                 |
-| 500    | Kesalahan server                | `{ "message": "Terjadi kesalahan pada server" }`         |
+| Status | Kondisi                                                | Body                                                                       |
+| ------ | ------------------------------------------------------ | -------------------------------------------------------------------------- |
+| 400    | Ada field kosong                                       | `{ "message": "Name, email, dan password wajib diisi" }`                   |
+| 400    | Field bukan teks                                       | `{ "message": "Name, email, dan password harus berupa teks" }`             |
+| 400    | Name lebih dari 100 atau email lebih dari 150 karakter | `{ "message": "Name maksimal 100 dan email maksimal 150 karakter" }`       |
+| 400    | Password lebih dari 72 karakter                        | `{ "message": "Password maksimal 72 karakter" }`                           |
+| 400    | Format email tidak valid                               | `{ "message": "Format email tidak valid" }`                                |
+| 400    | Password kurang dari 8 karakter                        | `{ "message": "Password minimal 8 karakter" }`                             |
+| 409    | Email sudah terdaftar                                  | `{ "message": "Email sudah terdaftar" }`                                   |
+| 429    | Terlalu banyak percobaan (lihat bagian 4a)             | `{ "message": "Terlalu banyak percobaan, coba lagi beberapa menit lagi" }` |
+| 500    | Kesalahan server                                       | `{ "message": "Terjadi kesalahan pada server" }`                           |
 
 ## 2. Login
 
@@ -84,11 +90,13 @@ Semua request dan respons berformat JSON (`Content-Type: application/json`).
 
 **Respons galat**
 
-| Status | Kondisi                                   | Body                                              |
-| ------ | ----------------------------------------- | ------------------------------------------------- |
-| 400    | Email atau password kosong                | `{ "message": "Email dan password wajib diisi" }` |
-| 401    | Email tidak terdaftar atau password salah | `{ "message": "Email atau kata sandi salah" }`    |
-| 500    | Kesalahan server                          | `{ "message": "Terjadi kesalahan pada server" }`  |
+| Status | Kondisi                                    | Body                                                                       |
+| ------ | ------------------------------------------ | -------------------------------------------------------------------------- |
+| 400    | Email atau password kosong                 | `{ "message": "Email dan password wajib diisi" }`                          |
+| 400    | Email atau password bukan teks             | `{ "message": "Email dan password harus berupa teks" }`                    |
+| 401    | Email tidak terdaftar atau password salah  | `{ "message": "Email atau kata sandi salah" }`                             |
+| 429    | Terlalu banyak percobaan (lihat bagian 4a) | `{ "message": "Terlalu banyak percobaan, coba lagi beberapa menit lagi" }` |
+| 500    | Kesalahan server                           | `{ "message": "Terjadi kesalahan pada server" }`                           |
 
 Pesan 401 sengaja dibuat sama untuk email tidak terdaftar dan password salah, agar tidak membocorkan email mana yang terdaftar.
 
@@ -96,14 +104,31 @@ Pesan 401 sengaja dibuat sama untuk email tidak terdaftar dan password salah, ag
 
 `GET /health`
 
-| Status | Body                                                |
-| ------ | --------------------------------------------------- |
-| 200    | `{ "status": "ok", "database": "connected" }`       |
-| 500    | `{ "status": "error", "database": "disconnected" }` |
+| Status | Body                                                                                           |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| 200    | `{ "status": "ok", "database": "connected", "pool": { "total": 1, "idle": 1, "waiting": 0 } }` |
+| 500    | `{ "status": "error", "database": "disconnected" }`                                            |
+
+## 3a. Cek token: `GET /auth/me`
+
+Butuh header `Authorization: Bearer <token>`.
+
+**Respons sukses: 200 OK**
+
+```json
+{
+  "message": "Token valid",
+  "user": { "id": "uuid", "role": "user", "iat": 1766000000, "exp": 1766086400 }
+}
+```
+
+Galat: `401` dengan pesan `Token tidak ditemukan` atau `Token tidak valid` (lihat bagian 4).
+
+> `GET /debug-sentry` hanya ada di luar production dan sengaja tidak menjadi bagian kontrak.
 
 ## 4. Token JWT
 
-- Algoritma bawaan `jsonwebtoken` (HS256), ditandatangani dengan `JWT_SECRET`.
+- Algoritma HS256 (dikunci di server), ditandatangani dengan `JWT_SECRET`.
 - Masa berlaku: **24 jam**.
 - Payload: `{ "id": "<uuid user>", "role": "<role>" }`.
 - Dikirim klien pada endpoint terproteksi lewat header:
@@ -118,6 +143,13 @@ Respons middleware `verifyToken` (untuk endpoint terproteksi pada sprint berikut
 | ------ | ------------------------------------------------------------- | ---------------------------------------- |
 | 401    | Header Authorization tidak ada atau tidak berawalan `Bearer ` | `{ "message": "Token tidak ditemukan" }` |
 | 401    | Token tidak valid atau kedaluwarsa                            | `{ "message": "Token tidak valid" }`     |
+
+## 4a. Batas laju dan keamanan header
+
+- `/auth/*` dibatasi **30 permintaan per 15 menit per IP**. Kelebihannya dijawab `429` dengan body `{ "message": "Terlalu banyak percobaan, coba lagi beberapa menit lagi" }`. Header `RateLimit` standar ikut dikirim.
+- Seluruh respons membawa header keamanan `helmet`, dan `X-Powered-By` dinonaktifkan.
+- CORS hanya mengizinkan origin di variabel `CORS_ORIGINS`. Di produksi tanpa nilai itu, semua origin web ditolak. Aplikasi Android tidak terpengaruh.
+- Body JSON maksimal 100 KB (`413` bila lebih) dan JSON rusak dijawab `400` dengan `{ "message": "Body JSON tidak valid" }`.
 
 ## 5. Catatan untuk klien mobile
 
@@ -350,3 +382,31 @@ Galat: 400 (`date_from` atau `date_to` tidak valid), 401, 500.
 
 Belum tersedia di API ini (membutuhkan tabel shift dan kendaraan di tahap berikutnya): order batal, durasi on-bid,
 jarak tempuh, dan efisiensi km per liter.
+
+## 13. Khusus admin: `GET /admin/users`
+
+Daftar maksimal 100 pengguna terbaru, tanpa kolom `password`. Butuh header `Authorization: Bearer <token>` dengan `role` = `admin` (peran dibaca dari token).
+
+**Respons sukses: 200 OK**
+
+```json
+{
+  "data": [
+    {
+      "id": "uuid",
+      "name": "Tester",
+      "email": "tester@example.com",
+      "role": "user",
+      "created_at": "2026-12-01T08:00:00.000Z"
+    }
+  ]
+}
+```
+
+| Status | Kondisi                       | Body                                                              |
+| ------ | ----------------------------- | ----------------------------------------------------------------- |
+| 401    | Token tidak ada / tidak valid | `{ "message": "Token tidak ditemukan" }` atau `Token tidak valid` |
+| 403    | Role bukan `admin`            | `{ "message": "Anda tidak memiliki akses ke sumber daya ini" }`   |
+| 500    | Kesalahan server              | `{ "message": "Terjadi kesalahan pada server" }`                  |
+
+Akun admin dibuat dengan mengubah kolom `role` langsung di database: `UPDATE users SET role = 'admin' WHERE email = '<email>';`

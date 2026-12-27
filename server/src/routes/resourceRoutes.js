@@ -4,6 +4,7 @@ const { mountCrud } = require('../utils/resource');
 const vehicle = require('../controllers/vehicleController');
 const shift = require('../controllers/shiftController');
 const plan = require('../controllers/planController');
+const report = require('../controllers/reportController');
 
 const router = express.Router();
 
@@ -31,5 +32,6 @@ router.get('/plan', verifyToken, plan.getPlan);
 router.put('/plan', verifyToken, plan.putPlan);
 router.get('/savings', verifyToken, plan.listSavings);
 router.post('/savings', verifyToken, plan.addSaving);
+router.get('/reports', verifyToken, report.getReport);
 
 module.exports = router;

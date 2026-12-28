@@ -536,5 +536,6 @@ Query: `period` = `weekly` (bawaan) | `monthly` | `custom`.
 - `profit` = pemasukan bersih (setelah komisi) - pengeluaran. Bar `gross` = pemasukan kotor, `net` = laba hari itu.
 - `previous`: periode pembanding (weekly/custom: rentang sama panjang tepat sebelumnya; monthly: bulan sebelumnya). `delta_percent` = `null` bila laba periode lalu 0.
 - `bars`: satu per hari (weekly, custom <= 31 hari); per pekan dengan label hari Senin (monthly, custom > 31 hari). Hari tanpa data bernilai 0.
+- `best_day`: hari dengan laba tertinggi; `null` bila tidak ada hari berlaba positif.
 - `work_seconds`: total durasi bersih shift yang dimulai pada rentang itu; `profit_per_hour` `null` bila 0.
 - `distance_km`, `liters`, `km_per_l`: dari catatan BBM ber-odometer dalam rentang (metode tangki-penuh: liter pengisian terakhir tidak dihitung); `null` bila kurang dari 2 catatan.

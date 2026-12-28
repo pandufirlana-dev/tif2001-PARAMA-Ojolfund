@@ -146,7 +146,9 @@ const getReport = async (req, res) => {
     const profit = gross - commission - expense;
     const prevProfit = Number(previous.rows[0].profit);
     const workSeconds = Number(work.rows[0].seconds);
-    const best = [...dayMap.entries()].sort((a, b) => b[1].profit - a[1].profit)[0];
+    // Hari terbaik hanya bermakna bila labanya positif (pekan tanpa pemasukan tidak punya hari terbaik).
+    const top = [...dayMap.entries()].sort((a, b) => b[1].profit - a[1].profit)[0];
+    const best = top && top[1].profit > 0 ? top : null;
 
     return res.status(200).json({
       data: {

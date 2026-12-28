@@ -8,7 +8,7 @@ Angka `#NN` adalah nomor Pull Request di GitHub.
 
 Rencana Sprint 2 ada di `docs/sprint1_review.md`.
 
-## [1.0.0] - 2026-12-23
+## [1.0.0] - 2026-12-28
 
 Rilis produksi perdana OjolFund: aplikasi Android terhubung ke API produksi di Render dan database PostgreSQL cloud.
 
@@ -20,11 +20,18 @@ Rilis produksi perdana OjolFund: aplikasi Android terhubung ke API produksi di R
 - Backend produksi di Render (Singapore) dengan health check `/api/v1/health`
 - Pemantauan galat real-time dengan Sentry di server dan Android (#82, #84)
 - Dokumentasi final: README lengkap dan panduan pengguna dengan screenshot (#132)
+- Otorisasi berbasis peran (RBAC): middleware `requireRole` dan endpoint admin `GET /api/v1/admin/users` (#142)
+- Modul kendaraan, pengingat servis, dan catatan BBM; modul shift kerja dengan tautan `transactions.shift_id` (#146)
+- Modul plan, amplop anggaran, tagihan, dan dana darurat (#146)
+- Endpoint laporan `GET /api/v1/reports`; layar Laporan mobile terhubung ke API (#146, #147)
+- ERD 10 tabel (`docs/database_schema.png`), DDL, dan kontrak API disinkronkan dengan skema produksi (#146)
 
 ### Changed
 - Workflow CD meneruskan `API_BASE_URL` produksi ke build APK rilis (#112)
 - APK artifact diterbitkan otomatis saat push ke `main` dengan URL API produksi (#124)
 - Konfigurasi pool database diperkuat untuk stabilitas produksi (#117)
+- SSL otomatis dimatikan untuk PostgreSQL localhost agar pengembangan lokal berjalan (#144)
+- Perbaikan `best_day` pada laporan agar hanya menghitung hari berlaba positif (#148)
 
 ### Security & DevOps
 - Hardening server: `helmet`, CORS dibatasi tanpa wildcard, rate limit endpoint auth, dan validasi input (#119)

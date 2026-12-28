@@ -16,10 +16,11 @@ private const val GROUP_YESTERDAY_PREFIX = "Kemarin"
 private const val ISO_DATE_TIME_LENGTH = 19
 private const val MAX_TITLE = 150
 private const val MAX_NOTES = 500
+private const val MID_MONTH = 15
 
 private val WIB: TimeZone = TimeZone.getTimeZone("Asia/Jakarta")
-private val DAY_NAMES = arrayOf("Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
-private val MONTH_NAMES = arrayOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
+internal val DAY_NAMES = arrayOf("Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu")
+internal val MONTH_NAMES = arrayOf("Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des")
 
 /** Isi yang dikirim ke POST/PUT /transactions, sudah memakai kode API (bukan label tampilan). */
 data class TransactionInput(
@@ -146,6 +147,12 @@ fun groupLabel(millis: Long, nowMillis: Long): String {
 /** Milidetik pada hari WIB yang [offsetDays] hari sebelum [nowMillis] (0 = hari ini). */
 fun wibDayMillis(nowMillis: Long, offsetDays: Int): Long =
     wibCalendar(nowMillis).also { it.add(Calendar.DAY_OF_MONTH, -offsetDays) }.timeInMillis
+
+/** Pertengahan bulan WIB yang [offsetMonths] bulan sebelum bulan [nowMillis] (tanggal 15 aman dari bulan pendek). */
+fun wibMonthMillis(nowMillis: Long, offsetMonths: Int): Long = wibCalendar(nowMillis).also {
+    it.set(Calendar.DAY_OF_MONTH, MID_MONTH)
+    it.add(Calendar.MONTH, -offsetMonths)
+}.timeInMillis
 
 /** Tanggal WIB berformat `yyyy-MM-dd` untuk parameter `date_from` dan `date_to`. */
 fun wibDateParam(millis: Long): String {

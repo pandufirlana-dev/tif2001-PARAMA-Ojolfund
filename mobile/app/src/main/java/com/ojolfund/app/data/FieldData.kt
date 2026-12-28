@@ -49,70 +49,11 @@ data class PeriodReport(
     val efficiencyLabel: String,
     val bars: List<ReportBar>,
     val recordLabel: String,
-    val recordTag: String
+    val recordTag: String,
+    val isEmpty: Boolean = false
 )
 
 object ReportData {
-    val tabs = listOf("Mingguan", "Bulanan", "Kustom")
-
-    val periods: List<PeriodReport> = listOf(
-        PeriodReport(
-            rangeLabel = "14 - 20 Okt 2024",
-            net = 1_420_000,
-            deltaLabel = "+18% vs mgg lalu",
-            statusLabel = "Makin Produktif 🚀 (Target 92% tercapai)",
-            onBidLabel = "38,5 Jam",
-            perHourLabel = "Rp 36.800/jam kerja",
-            distanceKm = 482,
-            efficiencyLabel = "Irit ~43,8 km/Liter",
-            bars = listOf(
-                ReportBar("Sen", 175_000, 140_000),
-                ReportBar("Sel", 190_000, 152_000),
-                ReportBar("Rab", 160_000, 128_000),
-                ReportBar("Kam", 210_000, 168_000),
-                ReportBar("Jum", 245_000, 196_000),
-                ReportBar("Sab", 310_000, 248_000),
-                ReportBar("Min", 130_000, 104_000)
-            ),
-            recordLabel = "Puncak Rekor: Sabtu (Rp 310.000 Bersih)",
-            recordTag = "Tupo Max"
-        ),
-        PeriodReport(
-            rangeLabel = "Oktober 2024",
-            net = 5_380_000,
-            deltaLabel = "+12% vs bln lalu",
-            statusLabel = "Stabil naik 📈 (Target 72% tercapai)",
-            onBidLabel = "151 Jam",
-            perHourLabel = "Rp 35.600/jam kerja",
-            distanceKm = 1_910,
-            efficiencyLabel = "Irit ~43,1 km/Liter",
-            bars = listOf(
-                ReportBar("Mgg 1", 1_150_000, 1_020_000),
-                ReportBar("Mgg 2", 1_320_000, 1_180_000),
-                ReportBar("Mgg 3", 1_590_000, 1_420_000),
-                ReportBar("Mgg 4", 1_410_000, 1_260_000)
-            ),
-            recordLabel = "Puncak Rekor: Minggu ke-3 (Rp 1.420.000 Bersih)",
-            recordTag = "Tupo Max"
-        ),
-        PeriodReport(
-            rangeLabel = "Pilih rentang tanggal",
-            net = 2_780_000,
-            deltaLabel = "+9% vs periode lalu",
-            statusLabel = "Produktif ✅ (Target 80% tercapai)",
-            onBidLabel = "76 Jam",
-            perHourLabel = "Rp 36.600/jam kerja",
-            distanceKm = 940,
-            efficiencyLabel = "Irit ~43,4 km/Liter",
-            bars = listOf(
-                ReportBar("Mgg 1", 1_150_000, 1_020_000),
-                ReportBar("Mgg 2", 1_320_000, 1_180_000)
-            ),
-            recordLabel = "Puncak Rekor: Minggu ke-2 (Rp 1.180.000 Bersih)",
-            recordTag = "Tupo Max"
-        )
-    )
-
     const val DEPRECIATION_PER_KM = 120L
 }
 

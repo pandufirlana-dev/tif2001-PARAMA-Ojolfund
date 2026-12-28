@@ -97,3 +97,19 @@ test('getReport: periode salah → 400 tanpa query', async () => {
   expect(res.status).toHaveBeenCalledWith(400);
   expect(pool.query).not.toHaveBeenCalled();
 });
+
+test('getReport: pekan hanya berisi pengeluaran → best_day null (bukan hari rugi)', async () => {
+  pool.query.mockReset();
+  pool.query
+    .mockResolvedValueOnce({
+      rows: [{ day: '2026-12-22', gross: '0', commission: '0', expense: '25000' }],
+    })
+    .mockResolvedValueOnce({ rows: [{ profit: '0' }] })
+    .mockResolvedValueOnce({ rows: [{ seconds: '0' }] })
+    .mockResolvedValueOnce({ rows: [] });
+  const res = createRes();
+  await getReport({ user: { id: 'u' }, query: { period: 'weekly', date: '2026-12-23' } }, res);
+  const d = res.json.mock.calls[0][0].data;
+  expect(d.profit).toBe(-25000);
+  expect(d.best_day).toBeNull();
+});

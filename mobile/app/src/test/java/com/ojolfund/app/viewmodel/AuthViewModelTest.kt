@@ -48,6 +48,7 @@ class AuthViewModelTest {
         api = mockk()
         tokenStore = mockk()
         coJustRun { tokenStore.saveToken(any()) }
+        coJustRun { tokenStore.saveProfile(any(), any()) }
         coJustRun { tokenStore.clear() }
         viewModel = AuthViewModel(AuthRepository(api, tokenStore))
     }
@@ -109,6 +110,7 @@ class AuthViewModelTest {
         assertEquals("", viewModel.state.value.password)
         coVerify(exactly = 1) { api.login(LoginRequest("rafi@mail.com", "rahasia123")) }
         coVerify(exactly = 1) { tokenStore.saveToken("jwt-token-123") }
+        coVerify(exactly = 1) { tokenStore.saveProfile("Rafi Alfa", "rafi@mail.com") }
     }
 
     // endregion

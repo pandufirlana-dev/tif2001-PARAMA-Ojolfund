@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalGasStation
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Percent
@@ -87,7 +86,6 @@ fun HomeScreen(
     onSeeAll: () -> Unit,
     onSummary: () -> Unit,
     onReport: () -> Unit,
-    onCommunity: () -> Unit,
     onTarget: () -> Unit,
     onProfile: () -> Unit
 ) {
@@ -492,12 +490,6 @@ fun HomeScreen(
                             onClick = onReport
                         )
                         UpcomingRow(
-                            Icons.Filled.Groups,
-                            "Komunitas Driver Ojol",
-                            "Info razia, pangkalan & warung santai",
-                            onClick = onCommunity
-                        )
-                        UpcomingRow(
                             Icons.Filled.EmojiEvents,
                             "Target Harian & Bonus",
                             "Lacak tupo dan insentif multi-app",
@@ -800,7 +792,6 @@ fun HomeScreenPreview() {
         onSeeAll = {},
         onSummary = {},
         onReport = {},
-        onCommunity = {},
         onTarget = {},
         onProfile = {}
     )

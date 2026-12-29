@@ -14,8 +14,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Sms
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +34,6 @@ import com.ojolfund.app.ui.components.AuthTopBar
 import com.ojolfund.app.ui.components.MessageBanner
 import com.ojolfund.app.ui.components.OjolTextField
 import com.ojolfund.app.ui.components.PrimaryButton
-import com.ojolfund.app.ui.components.SoftButton
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.ui.theme.OjolfundTheme
@@ -46,13 +43,7 @@ import com.ojolfund.app.viewmodel.AuthViewModel
 
 /** Layar Masuk (email + kata sandi) yang terhubung ke `POST /auth/login`. */
 @Composable
-fun LoginScreen(
-    vm: AuthViewModel,
-    onBack: () -> Unit,
-    onLoggedIn: () -> Unit,
-    onRegister: () -> Unit,
-    onPhoneLogin: () -> Unit
-) {
+fun LoginScreen(vm: AuthViewModel, onBack: () -> Unit, onLoggedIn: () -> Unit, onRegister: () -> Unit) {
     val state by vm.state.collectAsState()
 
     LaunchedEffect(state.status) {
@@ -68,8 +59,7 @@ fun LoginScreen(
         onPasswordChange = vm::onPasswordChange,
         onSubmit = vm::login,
         onBack = onBack,
-        onRegister = onRegister,
-        onPhoneLogin = onPhoneLogin
+        onRegister = onRegister
     )
 }
 
@@ -80,8 +70,7 @@ private fun LoginContent(
     onPasswordChange: (String) -> Unit,
     onSubmit: () -> Unit,
     onBack: () -> Unit,
-    onRegister: () -> Unit,
-    onPhoneLogin: () -> Unit
+    onRegister: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().background(OjolColors.Canvas)) {
         AuthTopBar(title = "Masuk", onBack = onBack)
@@ -163,23 +152,6 @@ private fun LoginContent(
                     modifier = Modifier.clickable(onClick = onRegister).padding(vertical = 6.dp)
                 )
             }
-
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HorizontalDivider(Modifier.weight(1f), color = OjolColors.Border)
-                Text("ATAU", style = OjolText.LabelSm, color = OjolColors.TextSecondary)
-                HorizontalDivider(Modifier.weight(1f), color = OjolColors.Border)
-            }
-
-            SoftButton(
-                text = "Masuk dengan Nomor HP (Demo)",
-                onClick = onPhoneLogin,
-                leadingIcon = Icons.Filled.Sms,
-                modifier = Modifier.fillMaxWidth()
-            )
         }
     }
 }
@@ -194,8 +166,7 @@ private fun LoginScreenPreview() {
             onPasswordChange = {},
             onSubmit = {},
             onBack = {},
-            onRegister = {},
-            onPhoneLogin = {}
+            onRegister = {}
         )
     }
 }

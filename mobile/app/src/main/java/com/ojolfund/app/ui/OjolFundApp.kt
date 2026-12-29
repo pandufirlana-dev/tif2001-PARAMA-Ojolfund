@@ -66,7 +66,9 @@ import com.ojolfund.app.viewmodel.LedgerViewModel
 import com.ojolfund.app.viewmodel.PlanViewModel
 import com.ojolfund.app.viewmodel.ProfileViewModel
 import com.ojolfund.app.viewmodel.SaveResult
+import com.ojolfund.app.viewmodel.ShiftViewModel
 import com.ojolfund.app.viewmodel.SummaryViewModel
+import com.ojolfund.app.viewmodel.VehicleViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -109,6 +111,8 @@ fun OjolFundApp(
     val authVm: AuthViewModel = viewModel(factory = AuthViewModel.Factory)
     val ledgerVm: LedgerViewModel = viewModel(factory = LedgerViewModel.Factory)
     val planVm: PlanViewModel = viewModel()
+    val vehicleVm: VehicleViewModel = viewModel(factory = VehicleViewModel.Factory)
+    val shiftVm: ShiftViewModel = viewModel(factory = ShiftViewModel.Factory)
 
     val tokenStore = (LocalContext.current.applicationContext as OjolFundApplication).container.tokenStore
     // null = masih membaca penyimpanan; NavHost baru dibuat setelah itu agar tujuan awalnya tepat.
@@ -125,6 +129,8 @@ fun OjolFundApp(
         sessionExpired.collect {
             authVm.resetForm()
             ledgerVm.clear()
+            vehicleVm.clear()
+            shiftVm.clear()
             context.toast("Sesi berakhir. Silakan masuk lagi.")
             // Welcome tetap di bawah layar Masuk agar tombol kembali tidak menuju layar kosong.
             nav.navigate(Routes.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
@@ -135,7 +141,8 @@ fun OjolFundApp(
     Box(Modifier.fillMaxSize()) {
         if (loggedIn != null) {
             AppScaffold(
-                nav, authVm, ledgerVm, planVm, profileVm, loggedIn == true, currentRoute, themeMode, onThemeModeChange
+                nav, authVm, ledgerVm, planVm, profileVm, vehicleVm, shiftVm,
+                loggedIn == true, currentRoute, themeMode, onThemeModeChange
             )
         }
         AnimatedVisibility(visible = showSplash, exit = fadeOut(tween(SPLASH_FADE_MS))) {
@@ -159,6 +166,8 @@ private fun AppScaffold(
     ledgerVm: LedgerViewModel,
     planVm: PlanViewModel,
     profileVm: ProfileViewModel,
+    vehicleVm: VehicleViewModel,
+    shiftVm: ShiftViewModel,
     loggedIn: Boolean,
     currentRoute: String?,
     themeMode: ThemeMode,
@@ -271,10 +280,18 @@ private fun AppScaffold(
                 TransactionFormRoute(ledgerVm = ledgerVm, editId = id, onBack = { nav.popBackStack() })
             }
             composable(Routes.SHIFT) {
-                ShiftScreen(onProfile = { nav.navigateTab(Routes.PROFILE) })
+                val vehicle by vehicleVm.state.collectAsState()
+                LaunchedEffect(Unit) { vehicleVm.load() }
+                ShiftScreen(
+                    vm = shiftVm,
+                    vehicleId = vehicle.vehicle?.id,
+                    vehicleName = vehicle.vehicle?.name,
+                    onProfile = { nav.navigateTab(Routes.PROFILE) }
+                )
             }
             composable(Routes.VEHICLE) {
                 VehicleScreen(
+                    vm = vehicleVm,
                     onAddFuel = { nav.navigate(Routes.FUEL) },
                     onProfile = { nav.navigateTab(Routes.PROFILE) }
                 )
@@ -287,6 +304,8 @@ private fun AppScaffold(
                     onLogout = {
                         authVm.logout()
                         ledgerVm.clear()
+                        vehicleVm.clear()
+                        shiftVm.clear()
                         nav.navigate(Routes.WELCOME) {
                             popUpTo(nav.graph.id) { inclusive = true }
                         }
@@ -314,10 +333,28 @@ private fun AppScaffold(
                 )
             }
             composable(Routes.FUEL) {
+                val fleet by vehicleVm.state.collectAsState()
+                LaunchedEffect(Unit) { vehicleVm.load() }
                 FuelScreen(
+                    vehicle = fleet.vehicle,
+                    lastFill = fleet.fuelLogs.firstOrNull()?.fuelType?.replace('_', ' ') ?: "Belum ada catatan",
                     onBack = { nav.popBackStack() },
-                    onSave = { label, liters, amount, method, station ->
-                        ledgerVm.addFuel(label, liters, amount, method, station) { it.toastIfFailed(context) }
+                    onSave = { entry ->
+                        ledgerVm.addFuel(
+                            entry.fuelLabel,
+                            entry.liters,
+                            entry.amount,
+                            entry.methodLabel,
+                            entry.station
+                        ) { it.toastIfFailed(context) }
+                        vehicleVm.addFuelLog(
+                            entry.fuelCode,
+                            entry.pricePerLiter,
+                            entry.amount,
+                            entry.odometer,
+                            entry.station,
+                            entry.methodCode
+                        ) { it.toastIfFailed(context) }
                     },
                     onDone = { nav.popBackStack() }
                 )

@@ -26,14 +26,6 @@ enum class FuelType(val label: String, val ron: String, val pricePerLiter: Long)
     LAINNYA("Lainnya", "BP / Vivo / Solar", 0)
 }
 
-object VehicleData {
-    const val NAME = "Honda Vario 160 CBS"
-    const val PLATE = "B 4821 TGB"
-    const val LAST_ODOMETER = 24_850L
-    const val LAST_FILL = "24 Okt • Pertalite"
-    const val STANDARD_KM_PER_LITER = 42.0
-}
-
 // ------------------------------------------------------------------ Ringkasan & laporan
 
 data class ReportBar(val label: String, val gross: Long, val net: Long)

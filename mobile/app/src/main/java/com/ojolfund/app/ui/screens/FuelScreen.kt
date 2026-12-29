@@ -1,7 +1,6 @@
 package com.ojolfund.app.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,16 +45,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.ojolfund.app.data.FuelType
-import com.ojolfund.app.data.VehicleData
 import com.ojolfund.app.data.formatDecimal
 import com.ojolfund.app.data.formatNumber
 import com.ojolfund.app.data.formatRupiah
+import com.ojolfund.app.data.remote.dto.VehicleDto
 import com.ojolfund.app.ui.components.AmountField
 import com.ojolfund.app.ui.components.AnimatedCheckBadge
-import com.ojolfund.app.ui.components.CheckRow
 import com.ojolfund.app.ui.components.ChoiceChip
 import com.ojolfund.app.ui.components.DetailHeader
 import com.ojolfund.app.ui.components.IconBox
@@ -70,8 +67,22 @@ import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 
 private val FUEL_METHODS = listOf("Tunai", "QRIS / GoPay", "Debit Card")
+private val FUEL_METHOD_CODES = listOf("tunai", "qris", "debit")
 private val QUICK_FUEL = listOf(10_000L, 20_000L, 30_000L)
 private const val FULL_TANK_AMOUNT = 50_000L
+
+/** Isian catat BBM yang sudah memakai kode API; label dipakai untuk judul transaksi pengeluaran. */
+data class FuelEntry(
+    val fuelLabel: String,
+    val fuelCode: String,
+    val pricePerLiter: Long,
+    val liters: Double,
+    val amount: Long,
+    val methodLabel: String,
+    val methodCode: String,
+    val station: String,
+    val odometer: Long
+)
 
 /**
  * Catat BBM: jenis bahan bakar, nominal, odometer, efisiensi, SPBU, dan metode bayar.
@@ -79,8 +90,10 @@ private const val FULL_TANK_AMOUNT = 50_000L
  */
 @Composable
 fun FuelScreen(
+    vehicle: VehicleDto?,
+    lastFill: String,
     onBack: () -> Unit,
-    onSave: (fuelLabel: String, liters: Double, amount: Long, method: String, station: String) -> Unit,
+    onSave: (FuelEntry) -> Unit,
     onDone: () -> Unit
 ) {
     val context = LocalContext.current
@@ -89,22 +102,15 @@ fun FuelScreen(
     var amount by remember { mutableLongStateOf(30_000L) }
     var odometerText by remember { mutableStateOf("") }
     var odometerError by remember { mutableStateOf<String?>(null) }
-    var station by remember { mutableStateOf("SPBU Pertamina 34-12401 Margonda Raya") }
+    var station by remember { mutableStateOf("") }
     var methodIndex by remember { mutableIntStateOf(0) }
-    var addToShift by remember { mutableStateOf(true) }
-    var note by remember { mutableStateOf("") }
     var saved by remember { mutableStateOf(false) }
 
     val price = if (fuel == FuelType.LAINNYA) customPrice else fuel.pricePerLiter
     val liters = if (price > 0) amount.toDouble() / price else 0.0
+    val lastOdometer = vehicle?.odometerKm ?: 0L
     val odometer = odometerText.toLongOrNull()
-    val distance = if (odometer != null &&
-        odometer > VehicleData.LAST_ODOMETER
-    ) {
-        odometer - VehicleData.LAST_ODOMETER
-    } else {
-        null
-    }
+    val distance = if (odometer != null && odometer > lastOdometer) odometer - lastOdometer else null
     val kmPerLiter = if (distance != null && liters > 0) distance / liters else null
     val costPerKm = if (distance != null && distance > 0) amount / distance else null
 
@@ -123,8 +129,12 @@ fun FuelScreen(
                     IconBox(Icons.Filled.TwoWheeler, size = 44.dp, radius = 12.dp, bg = OjolColors.GrayBox2)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(VehicleData.NAME, style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                        Text(VehicleData.PLATE, style = OjolText.BodySm, color = OjolColors.TextVariant)
+                        Text(
+                            vehicle?.name ?: "Belum ada kendaraan",
+                            style = OjolText.TitleMd,
+                            color = OjolColors.TextPrimary
+                        )
+                        Text(vehicle?.plate ?: "-", style = OjolText.BodySm, color = OjolColors.TextVariant)
                     }
                     Pill("AKTIF", bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep)
                 }
@@ -138,22 +148,16 @@ fun FuelScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        "Odo Terakhir: ${formatNumber(VehicleData.LAST_ODOMETER)} km",
+                        "Odo Terakhir: ${formatNumber(lastOdometer)} km",
                         style = OjolText.BodySm,
                         color = OjolColors.TextVariant
                     )
-                    Text(VehicleData.LAST_FILL, style = OjolText.BodySm, color = OjolColors.TextVariant)
+                    Text(lastFill, style = OjolText.BodySm, color = OjolColors.TextVariant)
                 }
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Jenis Bahan Bakar", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-                Text(
-                    "Update Harga Resmi",
-                    style = OjolText.LabelMd,
-                    color = OjolColors.Primary,
-                    modifier = Modifier.clickable { context.toast("Harga resmi diperbarui (demo)") }
-                )
             }
             FuelType.entries.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -265,7 +269,7 @@ fun FuelScreen(
                     Box(Modifier.weight(1f)) {
                         if (odometerText.isEmpty()) {
                             Text(
-                                formatNumber(VehicleData.LAST_ODOMETER + 100).replace(".", ""),
+                                formatNumber(lastOdometer + 100).replace(".", ""),
                                 style = OjolText.HeadlineMd,
                                 color = OjolColors.TextSecondary
                             )
@@ -297,7 +301,7 @@ fun FuelScreen(
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
-                        "Odo Lalu: ${formatNumber(VehicleData.LAST_ODOMETER)} km",
+                        "Odo Lalu: ${formatNumber(lastOdometer)} km",
                         style = OjolText.BodySm,
                         color = OjolColors.TextVariant
                     )
@@ -311,7 +315,7 @@ fun FuelScreen(
                 }
                 if (kmPerLiter != null && costPerKm != null) {
                     Spacer(Modifier.height(10.dp))
-                    EfficiencyBox(kmPerLiter = kmPerLiter, costPerKm = costPerKm)
+                    EfficiencyBox(kmPerLiter = kmPerLiter, costPerKm = costPerKm, standard = vehicle?.standardKmPerL)
                 }
             }
 
@@ -332,55 +336,6 @@ fun FuelScreen(
                     }
                 }
             }
-
-            OjolCard(onClick = { context.toast("Kamera & OCR struk (demo)") }) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Foto Struk SPBU", style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                    Text("Opsional", style = OjolText.BodySm, color = OjolColors.TextVariant)
-                }
-                Spacer(Modifier.height(10.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(OjolColors.GrayBox)
-                        .padding(vertical = 18.dp, horizontal = 12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    IconBox(Icons.Filled.CheckCircle, size = 48.dp, radius = 24.dp, bg = OjolColors.Aqua)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Ambil Foto / Scan Struk", style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                    Text(
-                        "Mendukung deteksi otomatis (OCR) nominal & literan. Tetap tersimpan saat offline.",
-                        style = OjolText.BodySm,
-                        color = OjolColors.TextVariant
-                    )
-                }
-            }
-
-            OjolCard {
-                CheckRow(checked = addToShift, onCheckedChange = { addToShift = it }) {
-                    Column {
-                        Text(
-                            "Beban Operasional Shift Berjalan",
-                            style = OjolText.LabelLg,
-                            color = OjolColors.TextPrimary
-                        )
-                        Text(
-                            "Biaya ${formatRupiah(amount)} akan otomatis memotong pendapatan kotor shift hari ini.",
-                            style = OjolText.BodySm,
-                            color = OjolColors.TextVariant
-                        )
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                OjolTextField(
-                    label = "Catatan Tambahan (Opsional)",
-                    value = note,
-                    onValueChange = { note = it },
-                    placeholder = "Cth: Isi sebelum on-bid jam sibuk sore"
-                )
-            }
         }
 
         Surface(color = OjolColors.Card, shadowElevation = 8.dp) {
@@ -390,39 +345,33 @@ fun FuelScreen(
                     leadingIcon = Icons.Filled.CheckCircle,
                     onClick = {
                         when {
+                            vehicle == null -> context.toast("Tambahkan kendaraan dulu di tab Kendaraan")
                             amount <= 0 -> context.toast("Isi nominal biaya bensin dulu")
                             price <= 0 -> context.toast("Isi harga per liter dulu")
                             odometer == null -> odometerError = "Isi angka odometer saat ini"
-                            odometer <= VehicleData.LAST_ODOMETER ->
+                            odometer <= lastOdometer ->
                                 odometerError =
-                                    "Odometer harus lebih besar dari ${formatNumber(VehicleData.LAST_ODOMETER)} km"
+                                    "Odometer harus lebih besar dari ${formatNumber(lastOdometer)} km"
                             else -> {
-                                onSave(fuel.label, liters, amount, FUEL_METHODS[methodIndex], station)
+                                onSave(
+                                    FuelEntry(
+                                        fuelLabel = fuel.label,
+                                        fuelCode = fuel.name.lowercase(),
+                                        pricePerLiter = price,
+                                        liters = liters,
+                                        amount = amount,
+                                        methodLabel = FUEL_METHODS[methodIndex],
+                                        methodCode = FUEL_METHOD_CODES[methodIndex],
+                                        station = station,
+                                        odometer = odometer
+                                    )
+                                )
                                 saved = true
                             }
                         }
                     },
                     modifier = Modifier.testTag("fuel_save")
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Filled.Cloud,
-                        contentDescription = null,
-                        tint = OjolColors.TextSecondary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        "Tersimpan otomatis ke database lokal (Mode Offline Siap)",
-                        style = OjolText.BodySm.copy(fontSize = 11.sp),
-                        color = OjolColors.TextSecondary
-                    )
-                }
             }
         }
     }
@@ -435,10 +384,9 @@ fun FuelScreen(
 private const val MAX_ODO_DIGITS = 7
 
 @Composable
-private fun EfficiencyBox(kmPerLiter: Double, costPerKm: Long) {
-    val standard = VehicleData.STANDARD_KM_PER_LITER
-    val diffPct = (kmPerLiter - standard) / standard * 100
-    val good = kmPerLiter >= standard
+private fun EfficiencyBox(kmPerLiter: Double, costPerKm: Long, standard: Double?) {
+    val diffPct = if (standard != null) (kmPerLiter - standard) / standard * 100 else 0.0
+    val good = standard == null || kmPerLiter >= standard
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -453,32 +401,36 @@ private fun EfficiencyBox(kmPerLiter: Double, costPerKm: Long) {
                 color = OjolColors.TextPrimary,
                 modifier = Modifier.weight(1f)
             )
-            Pill(
-                if (good) "Sangat Irit 🌿" else "Agak Boros",
-                bg = if (good) OjolColors.Aqua else OjolColors.WarningBg,
-                fg = if (good) OjolColors.PrimaryDeep else OjolColors.MaximText
-            )
+            if (standard != null) {
+                Pill(
+                    if (good) "Sangat Irit 🌿" else "Agak Boros",
+                    bg = if (good) OjolColors.Aqua else OjolColors.WarningBg,
+                    fg = if (good) OjolColors.PrimaryDeep else OjolColors.MaximText
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             EfficiencyCell("Konsumsi BBM", formatDecimal(kmPerLiter, 1), "km/L", Modifier.weight(1f))
             EfficiencyCell("Biaya per Kilometer", formatRupiah(costPerKm), "/km", Modifier.weight(1f))
         }
-        Spacer(Modifier.height(8.dp))
-        ProgressLine(progress = (kmPerLiter / (standard * 1.25)).toFloat(), color = OjolColors.Primary)
-        Spacer(Modifier.height(4.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                "Standar Vario: ${formatDecimal(standard, 0)} km/L",
-                style = OjolText.BodySm,
-                color = OjolColors.TextVariant
-            )
-            Text(
-                (if (diffPct >= 0) "+" else "") + formatDecimal(diffPct, 1) + "% " +
-                    if (good) "Lebih Efisien" else "Kurang Efisien",
-                style = OjolText.LabelMd,
-                color = if (good) OjolColors.Primary else OjolColors.ExpenseText
-            )
+        if (standard != null) {
+            Spacer(Modifier.height(8.dp))
+            ProgressLine(progress = (kmPerLiter / (standard * 1.25)).toFloat(), color = OjolColors.Primary)
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    "Standar motor: ${formatDecimal(standard, 0)} km/L",
+                    style = OjolText.BodySm,
+                    color = OjolColors.TextVariant
+                )
+                Text(
+                    (if (diffPct >= 0) "+" else "") + formatDecimal(diffPct, 1) + "% " +
+                        if (good) "Lebih Efisien" else "Kurang Efisien",
+                    style = OjolText.LabelMd,
+                    color = if (good) OjolColors.Primary else OjolColors.ExpenseText
+                )
+            }
         }
     }
 }

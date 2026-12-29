@@ -10,9 +10,9 @@ const router = express.Router();
 router.use(verifyToken);
 
 router.get('/', controller.listTransactions);
-router.get('/summary', summaryController.getSummary); // ringkasan per periode
+router.get('/summary', summaryController.getSummary); // harus sebelum '/:id'
 router.post('/', controller.createTransaction);
-router.get('/:id', controller.getTransaction);
+router.get('/ :id', controller.getTransaction);
 router.put('/:id', controller.updateTransaction);
 router.delete('/:id', controller.deleteTransaction);
 router.post('/:id/receipt', uploadReceipt, controller.uploadReceiptImage);

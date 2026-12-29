@@ -10,7 +10,7 @@ const router = express.Router();
 router.use(verifyToken);
 
 router.get('/', controller.listTransactions);
-router.get('/summary', summaryController.getSummary); // harus sebelum '/:id'
+router.get('/summary', summaryController.getSummary); // harus sebelum '/:id' // ringkasan harian
 router.post('/', controller.createTransaction);
 router.get('/:id', controller.getTransaction);
 router.put('/:id', controller.updateTransaction);

@@ -9,11 +9,14 @@ import com.ojolfund.app.data.local.TokenStore
 import com.ojolfund.app.data.remote.AuthApiService
 import com.ojolfund.app.data.remote.AuthInterceptor
 import com.ojolfund.app.data.remote.FleetApiService
+import com.ojolfund.app.data.remote.PlanApiService
 import com.ojolfund.app.data.remote.ReportApiService
 import com.ojolfund.app.data.remote.TransactionApiService
 import com.ojolfund.app.data.repository.AuthRepository
 import com.ojolfund.app.data.repository.FleetRepository
+import com.ojolfund.app.data.repository.PlanRepository
 import com.ojolfund.app.data.repository.RemoteFleetRepository
+import com.ojolfund.app.data.repository.RemotePlanRepository
 import com.ojolfund.app.data.repository.RemoteReportRepository
 import com.ojolfund.app.data.repository.RemoteTransactionRepository
 import com.ojolfund.app.data.repository.ReportRepository
@@ -79,6 +82,8 @@ class AppContainer(context: Context) {
     val reportRepository: ReportRepository = RemoteReportRepository(retrofit.create(ReportApiService::class.java))
 
     val fleetRepository: FleetRepository = RemoteFleetRepository(retrofit.create(FleetApiService::class.java))
+
+    val planRepository: PlanRepository = RemotePlanRepository(retrofit.create(PlanApiService::class.java))
 
     private companion object {
         // Server gratis di Render tidur setelah 15 menit tanpa trafik dan butuh sekitar 1 menit untuk bangun,

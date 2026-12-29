@@ -1,100 +1,150 @@
 package com.ojolfund.app.viewmodel
 
 import androidx.lifecycle.ViewModel
-import com.ojolfund.app.data.Bill
-import com.ojolfund.app.data.Envelope
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.ojolfund.app.OjolFundApplication
+import com.ojolfund.app.data.ReportPeriod
+import com.ojolfund.app.data.remote.dto.BillBody
+import com.ojolfund.app.data.remote.dto.BillDto
+import com.ojolfund.app.data.remote.dto.EnvelopeBody
+import com.ojolfund.app.data.remote.dto.EnvelopeDto
+import com.ojolfund.app.data.remote.dto.PlanBody
+import com.ojolfund.app.data.remote.dto.SavingBody
+import com.ojolfund.app.data.repository.ApiResult
+import com.ojolfund.app.data.repository.PlanRepository
+import com.ojolfund.app.data.repository.ReportRepository
+import com.ojolfund.app.data.wibDateParam
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
+/** Semua angka berasal dari API. [monthProfit] = laba bulan berjalan dari laporan bulanan (null bila gagal dimuat). */
 data class PlanUiState(
-    val monthlyTarget: Long = 4_500_000,
-    val monthlyEarned: Long = 3_250_000,
-    val workDaysLeft: Int = 9,
-    val envelopes: List<Envelope> = listOf(
-        Envelope("Operasional Besok", 35_000, "BBM & Makan", "Terisi"),
-        Envelope("Cicilan Motor", 30_000, "Harian FIF", "Auto-Debit"),
-        Envelope("Servis & Ban", 10_000, "Ganti oli & kampas", "Aman"),
-        Envelope("Kas Bersih Dapur", 65_000, "Siap transfer istri", "Bisa Tarik")
-    ),
-    val leasingName: String = "FIF - Honda Vario 160",
-    val leasingAmount: Long = 850_000,
-    val leasingDueLabel: String = "Jatuh Tempo: 30 Okt 2024",
-    val leasingDaysLeft: Int = 6,
-    val leasingDailySetAside: Long = 850_000,
-    val leasingPaid: Boolean = false,
-    val bills: List<Bill> = listOf(
-        Bill("BPJS Ketenagakerjaan BPU", "Jatuh Tempo: 05 Nov 2024", 16_800, "Tersisihkan"),
-        Bill("Cicilan HP Narik (Kredivo)", "Sisa 2 Bulan • 12 Nov", 220_000, "Terkumpul 60%")
-    ),
-    val emergencyFund: Long = 1_850_000,
-    val emergencyTarget: Long = 3_000_000,
-    val message: String? = null
+    val loaded: Boolean = false,
+    val loading: Boolean = true,
+    val error: String? = null,
+    val monthlyTarget: Long = 0,
+    val emergencyTarget: Long = 0,
+    val monthProfit: Long? = null,
+    val balance: Long = 0,
+    val envelopes: List<EnvelopeDto> = emptyList(),
+    val bills: List<BillDto> = emptyList(),
+    val saving: Boolean = false
 ) {
-    val remaining: Long get() = (monthlyTarget - monthlyEarned).coerceAtLeast(0)
-    val targetProgress: Float get() = (monthlyEarned.toFloat() / monthlyTarget).coerceIn(0f, 1f)
-    val targetPct: Int get() = (targetProgress * PERCENT).toInt()
-    val neededPerDay: Long get() = if (workDaysLeft == 0) remaining else remaining / workDaysLeft
-    val fundProgress: Float get() = (emergencyFund.toFloat() / emergencyTarget).coerceIn(0f, 1f)
+    val targetProgress: Float
+        get() = if (monthlyTarget <= 0 || monthProfit == null) {
+            0f
+        } else {
+            (monthProfit.toFloat() / monthlyTarget).coerceIn(0f, 1f)
+        }
 
-    /** Indikator kesiapan (demo): dasar 85%, naik bila cicilan utama sudah lunas. */
-    val readinessPct: Int get() = if (leasingPaid) READY_PAID else READY_BASE
-
-    /** Berapa hari biaya hidup yang tertutup dana darurat (asumsi Rp154.000/hari). */
-    val fundCoverDays: Int get() = (emergencyFund / DAILY_LIVING_COST).toInt()
-
-    private companion object {
-        const val PERCENT = 100
-        const val READY_BASE = 85
-        const val READY_PAID = 92
-        const val DAILY_LIVING_COST = 154_000L
-    }
+    val fundProgress: Float
+        get() = if (emergencyTarget <= 0) 0f else (balance.toFloat() / emergencyTarget).coerceIn(0f, 1f)
 }
 
-/** Target bulanan, amplop, cicilan, dan dana darurat (in-memory, tanpa backend). */
-class PlanViewModel : ViewModel() {
+class PlanViewModel(
+    private val plans: PlanRepository,
+    private val reports: ReportRepository,
+    private val clock: () -> Long = { System.currentTimeMillis() }
+) : ViewModel() {
 
     private val _state = MutableStateFlow(PlanUiState())
     val state: StateFlow<PlanUiState> = _state.asStateFlow()
 
-    fun payLeasing() = _state.update {
-        if (it.leasingPaid) {
-            it
-        } else {
-            it.copy(
-                leasingPaid = true,
-                message = "Cicilan leasing dibayar. Alhamdulillah lunas!"
-            )
+    private var job: Job? = null
+
+    /** Muat semuanya; layar loading hanya pada muatan pertama, galat sebagian tetap menampilkan data yang berhasil. */
+    fun load() {
+        job?.cancel()
+        _state.update { it.copy(loading = !it.loaded, error = null) }
+        job = viewModelScope.launch {
+            val plan = plans.plan()
+            val envelopes = plans.envelopes()
+            val bills = plans.bills()
+            val savings = plans.savings()
+            val report = reports.report(ReportPeriod.MONTHLY, wibDateParam(clock()))
+            val error = listOf(plan, envelopes, bills, savings)
+                .firstNotNullOfOrNull { (it as? ApiResult.Failure)?.message }
+            _state.update {
+                it.copy(
+                    loaded = true,
+                    loading = false,
+                    error = error,
+                    monthlyTarget = (plan as? ApiResult.Success)?.data?.monthlyTarget ?: it.monthlyTarget,
+                    emergencyTarget = (plan as? ApiResult.Success)?.data?.emergencyTarget ?: it.emergencyTarget,
+                    monthProfit = (report as? ApiResult.Success)?.data?.net,
+                    balance = (savings as? ApiResult.Success)?.data?.balance ?: it.balance,
+                    envelopes = (envelopes as? ApiResult.Success)?.data ?: it.envelopes,
+                    bills = (bills as? ApiResult.Success)?.data ?: it.bills
+                )
+            }
         }
     }
 
-    fun addSavings(amount: Long) = _state.update {
-        if (amount <= 0) {
-            it.copy(message = "Nominal harus lebih dari 0")
-        } else {
-            it.copy(emergencyFund = it.emergencyFund + amount, message = "Dana darurat bertambah")
+    fun saveTargets(monthly: Long, emergency: Long, onResult: (SaveResult) -> Unit = {}) =
+        runSave(onResult) { plans.savePlan(PlanBody(monthly, emergency)) }
+
+    fun addEnvelope(title: String, amount: Long, onResult: (SaveResult) -> Unit = {}) =
+        runSave(onResult) { plans.saveEnvelope(null, EnvelopeBody(title.trim(), amount, 0, null)) }
+
+    /** Tambah pemakaian [extra] ke amplop; PUT mengganti semua kolom jadi nilai lamanya ikut dikirim. */
+    fun addEnvelopeSpent(envelope: EnvelopeDto, extra: Long, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) {
+        plans.saveEnvelope(
+            envelope.id,
+            EnvelopeBody(envelope.title, envelope.amount, envelope.spent + extra, envelope.notes)
+        )
+    }
+
+    fun deleteEnvelope(id: String, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) { plans.deleteEnvelope(id) }
+
+    fun addBill(kind: String, name: String, amount: Long, dueDate: String?, onResult: (SaveResult) -> Unit = {}) {
+        val body = BillBody(kind, name.trim(), amount, dueDate?.ifBlank { null }, false)
+        runSave(onResult) { plans.saveBill(null, body) }
+    }
+
+    fun togglePaid(bill: BillDto, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) {
+        plans.saveBill(bill.id, BillBody(bill.kind, bill.name, bill.amount, bill.dueDate, !bill.paid))
+    }
+
+    fun deleteBill(id: String, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) { plans.deleteBill(id) }
+
+    /** [amount] positif = setor, negatif = tarik. Server menolak penarikan melebihi saldo. */
+    fun moveSavings(amount: Long, onResult: (SaveResult) -> Unit = {}) =
+        runSave(onResult) { plans.addSaving(SavingBody(amount, null)) }
+
+    fun clear() {
+        job?.cancel()
+        _state.value = PlanUiState()
+    }
+
+    private fun runSave(onResult: (SaveResult) -> Unit, request: suspend () -> ApiResult<*>) {
+        if (_state.value.saving) return
+        _state.update { it.copy(saving = true) }
+        viewModelScope.launch {
+            val result = request()
+            _state.update { it.copy(saving = false) }
+            if (result is ApiResult.Success) {
+                load()
+                onResult(SaveResult.Success())
+            } else if (result is ApiResult.Failure) {
+                onResult(SaveResult.Failure(result.message))
+            }
         }
     }
 
-    fun withdraw(amount: Long) = _state.update {
-        when {
-            amount <= 0 -> it.copy(message = "Nominal harus lebih dari 0")
-            amount > it.emergencyFund -> it.copy(message = "Saldo dana darurat tidak cukup")
-            else -> it.copy(emergencyFund = it.emergencyFund - amount, message = "Dana ditarik dari kas darurat")
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                val app = this[APPLICATION_KEY] as OjolFundApplication
+                PlanViewModel(app.container.planRepository, app.container.reportRepository)
+            }
         }
     }
-
-    fun addBill(name: String, amount: Long) = _state.update {
-        if (name.isBlank() || amount <= 0) {
-            it.copy(message = "Isi nama tagihan dan nominalnya")
-        } else {
-            it.copy(
-                bills = it.bills + Bill(name.trim(), "Pos baru", amount, "Belum terkumpul"),
-                message = "Pos tagihan ditambahkan"
-            )
-        }
-    }
-
-    fun consumeMessage() = _state.update { it.copy(message = null) }
 }

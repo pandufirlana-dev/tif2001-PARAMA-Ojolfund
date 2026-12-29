@@ -110,7 +110,7 @@ fun OjolFundApp(
     val nav = rememberNavController()
     val authVm: AuthViewModel = viewModel(factory = AuthViewModel.Factory)
     val ledgerVm: LedgerViewModel = viewModel(factory = LedgerViewModel.Factory)
-    val planVm: PlanViewModel = viewModel()
+    val planVm: PlanViewModel = viewModel(factory = PlanViewModel.Factory)
     val vehicleVm: VehicleViewModel = viewModel(factory = VehicleViewModel.Factory)
     val shiftVm: ShiftViewModel = viewModel(factory = ShiftViewModel.Factory)
 
@@ -131,6 +131,7 @@ fun OjolFundApp(
             ledgerVm.clear()
             vehicleVm.clear()
             shiftVm.clear()
+            planVm.clear()
             context.toast("Sesi berakhir. Silakan masuk lagi.")
             // Welcome tetap di bawah layar Masuk agar tombol kembali tidak menuju layar kosong.
             nav.navigate(Routes.WELCOME) { popUpTo(nav.graph.id) { inclusive = true } }
@@ -306,6 +307,7 @@ private fun AppScaffold(
                         ledgerVm.clear()
                         vehicleVm.clear()
                         shiftVm.clear()
+                        planVm.clear()
                         nav.navigate(Routes.WELCOME) {
                             popUpTo(nav.graph.id) { inclusive = true }
                         }

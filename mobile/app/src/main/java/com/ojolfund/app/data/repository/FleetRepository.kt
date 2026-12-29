@@ -52,10 +52,7 @@ class RemoteFleetRepository(private val api: FleetApiService) : FleetRepository 
 
     override suspend fun addReminder(body: ReminderBody) = itemCall { api.createReminder(body) }
 
-    override suspend fun deleteReminder(id: String): ApiResult<Unit> = safeApiCall {
-        val response = api.deleteReminder(id)
-        if (response.isSuccessful) ApiResult.Success(Unit) else ApiResult.Failure(errorMessageOf(response))
-    }
+    override suspend fun deleteReminder(id: String) = unitCall { api.deleteReminder(id) }
 
     override suspend fun fuelLogs(vehicleId: String, limit: Int) = listCall { api.fuelLogs(vehicleId, limit) }
 

@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,18 +41,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.ojolfund.app.OjolFundApplication
 import com.ojolfund.app.data.local.ThemeMode
 import com.ojolfund.app.ui.components.OjolBottomBar
 import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.screens.AddExpenseScreen
 import com.ojolfund.app.ui.screens.AddOrderScreen
-import com.ojolfund.app.ui.screens.CommunityChatScreen
-import com.ojolfund.app.ui.screens.CommunityScreen
 import com.ojolfund.app.ui.screens.FuelScreen
 import com.ojolfund.app.ui.screens.HomeScreen
 import com.ojolfund.app.ui.screens.LoginScreen
-import com.ojolfund.app.ui.screens.OtpScreen
-import com.ojolfund.app.ui.screens.PhoneLoginScreen
 import com.ojolfund.app.ui.screens.ProfileScreen
 import com.ojolfund.app.ui.screens.RegisterScreen
 import com.ojolfund.app.ui.screens.ReportScreen
@@ -64,10 +62,9 @@ import com.ojolfund.app.ui.screens.VehicleScreen
 import com.ojolfund.app.ui.screens.WelcomeScreen
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.viewmodel.AuthViewModel
-import com.ojolfund.app.viewmodel.CommunityViewModel
 import com.ojolfund.app.viewmodel.LedgerViewModel
-import com.ojolfund.app.viewmodel.OtpAuthViewModel
 import com.ojolfund.app.viewmodel.PlanViewModel
+import com.ojolfund.app.viewmodel.ProfileViewModel
 import com.ojolfund.app.viewmodel.SaveResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -76,8 +73,6 @@ object Routes {
     const val WELCOME = "welcome"
     const val LOGIN = "login"
     const val REGISTER = "register"
-    const val PHONE_LOGIN = "phone_login"
-    const val OTP = "otp"
     const val HOME = "home"
     const val TRANSACTIONS = "transactions"
     const val SHIFT = "shift"
@@ -89,8 +84,6 @@ object Routes {
     const val SUMMARY = "summary"
     const val REPORT = "report"
     const val TARGET = "target"
-    const val COMMUNITY = "community"
-    const val COMMUNITY_CHAT = "community_chat"
     const val TRANSACTION_FORM = "transaction_form"
     const val TRANSACTION_EDIT = "transaction_edit/{id}"
     const val TRANSACTION_DETAIL = "transaction_detail/{id}"
@@ -113,10 +106,13 @@ fun OjolFundApp(
 ) {
     val nav = rememberNavController()
     val authVm: AuthViewModel = viewModel(factory = AuthViewModel.Factory)
-    val otpVm: OtpAuthViewModel = viewModel()
     val ledgerVm: LedgerViewModel = viewModel(factory = LedgerViewModel.Factory)
     val planVm: PlanViewModel = viewModel()
-    val communityVm: CommunityViewModel = viewModel()
+
+    val tokenStore = (LocalContext.current.applicationContext as OjolFundApplication).container.tokenStore
+    // null = masih membaca penyimpanan; NavHost baru dibuat setelah itu agar tujuan awalnya tepat.
+    val loggedIn by produceState<Boolean?>(null) { value = tokenStore.getToken() != null }
+    val profileVm: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory)
 
     val backStack by nav.currentBackStackEntryAsState()
     val currentRoute = backStack?.destination?.route
@@ -136,7 +132,11 @@ fun OjolFundApp(
     }
 
     Box(Modifier.fillMaxSize()) {
-        AppScaffold(nav, authVm, otpVm, ledgerVm, planVm, communityVm, currentRoute, themeMode, onThemeModeChange)
+        if (loggedIn != null) {
+            AppScaffold(
+                nav, authVm, ledgerVm, planVm, profileVm, loggedIn == true, currentRoute, themeMode, onThemeModeChange
+            )
+        }
         AnimatedVisibility(visible = showSplash, exit = fadeOut(tween(SPLASH_FADE_MS))) {
             SplashScreen(
                 onFinished = { showSplash = false },
@@ -155,10 +155,10 @@ fun OjolFundApp(
 private fun AppScaffold(
     nav: NavHostController,
     authVm: AuthViewModel,
-    otpVm: OtpAuthViewModel,
     ledgerVm: LedgerViewModel,
     planVm: PlanViewModel,
-    communityVm: CommunityViewModel,
+    profileVm: ProfileViewModel,
+    loggedIn: Boolean,
     currentRoute: String?,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit
@@ -174,7 +174,7 @@ private fun AppScaffold(
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = Routes.WELCOME,
+            startDestination = if (loggedIn) Routes.HOME else Routes.WELCOME,
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding)
@@ -196,7 +196,6 @@ private fun AppScaffold(
                         authVm.resetForm()
                         nav.navigate(Routes.LOGIN)
                     },
-                    onSkip = { nav.navigateToMain() },
                     onBack = { activity?.finish() }
                 )
             }
@@ -208,8 +207,7 @@ private fun AppScaffold(
                     onRegister = {
                         authVm.resetForm()
                         nav.navigate(Routes.REGISTER) { popUpTo(Routes.LOGIN) { inclusive = true } }
-                    },
-                    onPhoneLogin = { nav.navigate(Routes.PHONE_LOGIN) }
+                    }
                 )
             }
             composable(Routes.REGISTER) {
@@ -224,21 +222,6 @@ private fun AppScaffold(
                     }
                 )
             }
-            composable(Routes.PHONE_LOGIN) {
-                PhoneLoginScreen(
-                    vm = otpVm,
-                    onBack = { nav.popBackStack() },
-                    onOtpSent = { nav.navigate(Routes.OTP) },
-                    onGoogle = { nav.navigateToMain() }
-                )
-            }
-            composable(Routes.OTP) {
-                OtpScreen(
-                    vm = otpVm,
-                    onBack = { nav.popBackStack() },
-                    onVerified = { nav.navigateToMain() }
-                )
-            }
             composable(Routes.HOME) {
                 HomeScreen(
                     ledgerVm = ledgerVm,
@@ -249,7 +232,6 @@ private fun AppScaffold(
                     onSeeAll = { nav.navigateTab(Routes.TRANSACTIONS) },
                     onSummary = { nav.navigate(Routes.SUMMARY) },
                     onReport = { nav.navigate(Routes.REPORT) },
-                    onCommunity = { nav.navigate(Routes.COMMUNITY) },
                     onTarget = { nav.navigate(Routes.TARGET) },
                     onProfile = { nav.navigateTab(Routes.PROFILE) }
                 )
@@ -295,6 +277,7 @@ private fun AppScaffold(
             }
             composable(Routes.PROFILE) {
                 ProfileScreen(
+                    vm = profileVm,
                     themeMode = themeMode,
                     onThemeModeChange = onThemeModeChange,
                     onLogout = {
@@ -346,16 +329,6 @@ private fun AppScaffold(
             }
             composable(Routes.TARGET) {
                 TargetScreen(vm = planVm, onBack = { nav.popBackStack() })
-            }
-            composable(Routes.COMMUNITY) {
-                CommunityScreen(
-                    vm = communityVm,
-                    onBack = { nav.popBackStack() },
-                    onOpenChat = { nav.navigate(Routes.COMMUNITY_CHAT) }
-                )
-            }
-            composable(Routes.COMMUNITY_CHAT) {
-                CommunityChatScreen(vm = communityVm, onBack = { nav.popBackStack() })
             }
         }
     }

@@ -57,7 +57,7 @@ import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 
 @Composable
-fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit, onSkip: () -> Unit, onBack: () -> Unit) {
+fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(OjolColors.Canvas)) {
         AuthTopBar(title = "Masuk", onBack = onBack)
 
@@ -82,16 +82,6 @@ fun WelcomeScreen(onStart: () -> Unit, onLogin: () -> Unit, onSkip: () -> Unit, 
                     }
                     Text("Buku Kas Mitra Driver", style = OjolText.BodyMd, color = OjolColors.TextVariant)
                 }
-                Text(
-                    "Lewati",
-                    style = OjolText.LabelLg,
-                    color = OjolColors.TextVariant,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(OjolColors.GrayBox2)
-                        .clickable(onClick = onSkip)
-                        .padding(horizontal = 18.dp, vertical = 8.dp)
-                )
             }
 
             HeroPreviewCard()

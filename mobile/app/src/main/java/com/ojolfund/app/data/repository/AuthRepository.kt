@@ -2,6 +2,7 @@ package com.ojolfund.app.data.repository
 
 import com.google.gson.Gson
 import com.google.gson.JsonParseException
+import com.ojolfund.app.data.local.StoredProfile
 import com.ojolfund.app.data.local.TokenStore
 import com.ojolfund.app.data.remote.AuthApiService
 import com.ojolfund.app.data.remote.dto.ErrorResponse
@@ -10,6 +11,7 @@ import com.ojolfund.app.data.remote.dto.LoginResponse
 import com.ojolfund.app.data.remote.dto.RegisterRequest
 import com.ojolfund.app.data.remote.dto.RegisterResponse
 import java.io.IOException
+import kotlinx.coroutines.flow.Flow
 import retrofit2.Response
 
 /** Hasil pemanggilan API yang sudah dipetakan: sukses membawa data, gagal membawa pesan siap tampil. */
@@ -30,6 +32,7 @@ class AuthRepository(
         val body = response.body()
         if (response.isSuccessful && body != null) {
             tokenStore.saveToken(body.token)
+            tokenStore.saveProfile(body.user.name.orEmpty(), body.user.email ?: email.trim())
             AuthResult.Success(body)
         } else {
             AuthResult.Failure(errorMessage(response), response.code())
@@ -45,6 +48,8 @@ class AuthRepository(
             AuthResult.Failure(errorMessage(response), response.code())
         }
     }
+
+    val profile: Flow<StoredProfile?> get() = tokenStore.profileFlow
 
     /** Menghapus token sesi dari penyimpanan lokal. */
     suspend fun logout() = tokenStore.clear()

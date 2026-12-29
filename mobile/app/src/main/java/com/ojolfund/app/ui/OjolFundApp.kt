@@ -44,9 +44,12 @@ import androidx.navigation.navArgument
 import com.ojolfund.app.OjolFundApplication
 import com.ojolfund.app.data.local.ThemeMode
 import com.ojolfund.app.ui.components.OjolBottomBar
+import com.ojolfund.app.ui.components.avatarFile
 import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.screens.AddExpenseScreen
 import com.ojolfund.app.ui.screens.AddOrderScreen
+import com.ojolfund.app.ui.screens.ChangePasswordScreen
+import com.ojolfund.app.ui.screens.EditProfileScreen
 import com.ojolfund.app.ui.screens.FuelScreen
 import com.ojolfund.app.ui.screens.HomeScreen
 import com.ojolfund.app.ui.screens.LoginScreen
@@ -81,6 +84,8 @@ object Routes {
     const val SHIFT = "shift"
     const val VEHICLE = "vehicle"
     const val PROFILE = "profile"
+    const val EDIT_PROFILE = "edit_profile"
+    const val CHANGE_PASSWORD = "change_password"
     const val ADD_EXPENSE = "add_expense"
     const val ADD_ORDER = "add_order"
     const val FUEL = "fuel"
@@ -300,6 +305,9 @@ private fun AppScaffold(
             composable(Routes.PROFILE) {
                 ProfileScreen(
                     vm = profileVm,
+                    ledgerVm = ledgerVm,
+                    onEditProfile = { nav.navigate(Routes.EDIT_PROFILE) },
+                    onChangePassword = { nav.navigate(Routes.CHANGE_PASSWORD) },
                     themeMode = themeMode,
                     onThemeModeChange = onThemeModeChange,
                     onLogout = {
@@ -308,11 +316,19 @@ private fun AppScaffold(
                         vehicleVm.clear()
                         shiftVm.clear()
                         planVm.clear()
+                        profileVm.clearLocal()
+                        avatarFile(context).delete()
                         nav.navigate(Routes.WELCOME) {
                             popUpTo(nav.graph.id) { inclusive = true }
                         }
                     }
                 )
+            }
+            composable(Routes.EDIT_PROFILE) {
+                EditProfileScreen(vm = profileVm, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.CHANGE_PASSWORD) {
+                ChangePasswordScreen(onBack = { nav.popBackStack() })
             }
             composable(Routes.ADD_EXPENSE) {
                 AddExpenseScreen(

@@ -51,6 +51,9 @@ class AuthRepository(
 
     val profile: Flow<StoredProfile?> get() = tokenStore.profileFlow
 
+    /** Simpan nama dan email hasil Edit Profil di HP ini (belum ada endpoint ubah profil di backend). */
+    suspend fun updateProfile(name: String, email: String) = tokenStore.saveProfile(name, email)
+
     /** Menghapus token sesi dari penyimpanan lokal. */
     suspend fun logout() = tokenStore.clear()
 

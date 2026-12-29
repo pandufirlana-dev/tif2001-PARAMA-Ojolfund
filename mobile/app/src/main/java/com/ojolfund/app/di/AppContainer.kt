@@ -4,6 +4,7 @@ import android.content.Context
 import com.ojolfund.app.BuildConfig
 import com.ojolfund.app.data.local.DataStoreThemeStore
 import com.ojolfund.app.data.local.DataStoreTokenStore
+import com.ojolfund.app.data.local.LocalSettingsStore
 import com.ojolfund.app.data.local.ThemeStore
 import com.ojolfund.app.data.local.TokenStore
 import com.ojolfund.app.data.remote.AuthApiService
@@ -37,6 +38,8 @@ class AppContainer(context: Context) {
     val tokenStore: TokenStore = DataStoreTokenStore(context)
 
     val themeStore: ThemeStore = DataStoreThemeStore(context)
+
+    val localSettingsStore = LocalSettingsStore(context)
 
     private val _sessionExpired = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 

@@ -16,24 +16,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.LocalGasStation
-import androidx.compose.material.icons.filled.Payments
-import androidx.compose.material.icons.filled.Savings
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,613 +29,421 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import com.ojolfund.app.data.Bill
-import com.ojolfund.app.data.Envelope
-import com.ojolfund.app.data.formatNumber
 import com.ojolfund.app.data.formatRupiah
+import com.ojolfund.app.data.fullDateLabel
+import com.ojolfund.app.data.parseIsoMillis
+import com.ojolfund.app.data.remote.dto.BillDto
+import com.ojolfund.app.data.remote.dto.EnvelopeDto
 import com.ojolfund.app.ui.components.AmountDialog
 import com.ojolfund.app.ui.components.AmountField
+import com.ojolfund.app.ui.components.ChoiceChip
 import com.ojolfund.app.ui.components.DetailHeader
-import com.ojolfund.app.ui.components.IconBox
+import com.ojolfund.app.ui.components.ErrorState
+import com.ojolfund.app.ui.components.FormDialog
 import com.ojolfund.app.ui.components.OjolCard
+import com.ojolfund.app.ui.components.OjolRefreshBox
 import com.ojolfund.app.ui.components.OjolTextField
 import com.ojolfund.app.ui.components.Pill
-import com.ojolfund.app.ui.components.PrimaryButton
 import com.ojolfund.app.ui.components.ProgressLine
+import com.ojolfund.app.ui.components.SectionHeader
+import com.ojolfund.app.ui.components.ShimmerBox
 import com.ojolfund.app.ui.components.SoftButton
 import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.viewmodel.PlanViewModel
+import com.ojolfund.app.viewmodel.SaveResult
 
-private enum class PlanDialog { NONE, SAVE, WITHDRAW, BILL }
+private enum class PlanDialog { NONE, TARGETS, DEPOSIT, WITHDRAW, ENVELOPE, BILL }
 
-/** Target & Pos Keuangan: target bulanan, amplop digital, cicilan leasing, tagihan, dan dana darurat. */
+private val DATE_FORMAT = Regex("""\d{4}-\d{2}-\d{2}""")
+
+/** Target bulanan, dana darurat, amplop anggaran, dan cicilan/tagihan, semuanya dari API. */
 @Composable
 fun TargetScreen(vm: PlanViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val state by vm.state.collectAsState()
     var dialog by remember { mutableStateOf(PlanDialog.NONE) }
+    var spentFor by remember { mutableStateOf<EnvelopeDto?>(null) }
+    LaunchedEffect(Unit) { vm.load() }
 
-    LaunchedEffect(state.message) {
-        state.message?.let {
-            context.toast(it)
-            vm.consumeMessage()
-        }
+    val report: (SaveResult) -> Unit = { result ->
+        if (result is SaveResult.Failure) context.toast(result.message)
+    }
+    val close: (SaveResult) -> Unit = { result ->
+        report(result)
+        if (result is SaveResult.Success) dialog = PlanDialog.NONE
     }
 
     Column(Modifier.fillMaxSize().background(OjolColors.Canvas)) {
-        DetailHeader(
-            title = "Target & Pos Keuangan",
-            subtitle = "Kelola Tupo, Cicilan Leasing & Pos Dana Darurat",
-            onBack = onBack,
-            trailing = {
-                Pill("Finansial Aman", bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep, icon = Icons.Filled.Shield)
-            }
-        )
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            OjolCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconBox(Icons.Filled.HealthAndSafety, size = 44.dp, radius = 12.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Kesiapan Cicilan Bulan Ini", style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                        Text(
-                            if (state.leasingPaid) {
-                                "Cicilan utama sudah lunas bulan ini"
-                            } else {
-                                "Sisa 1 pos cicilan lagi menuju aman"
-                            },
-                            style = OjolText.BodySm,
-                            color = OjolColors.TextVariant
+        DetailHeader(title = "Target & Pos Keuangan", subtitle = "Target bulanan, amplop, dan cicilan", onBack = onBack)
+        OjolRefreshBox(Modifier.weight(1f), onRefreshed = { vm.load() }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                when {
+                    state.loading -> {
+                        ShimmerBox(Modifier.fillMaxWidth().height(130.dp))
+                        ShimmerBox(Modifier.fillMaxWidth().height(130.dp))
+                    }
+                    state.error != null && !state.loaded -> ErrorState(state.error.orEmpty(), onRetry = vm::load)
+                    else -> {
+                        state.error?.let { ErrorState(it, onRetry = vm::load) }
+                        TargetCard(
+                            target = state.monthlyTarget,
+                            profit = state.monthProfit,
+                            progress = state.targetProgress,
+                            onEdit = { dialog = PlanDialog.TARGETS }
+                        )
+                        FundCard(
+                            balance = state.balance,
+                            target = state.emergencyTarget,
+                            progress = state.fundProgress,
+                            onDeposit = { dialog = PlanDialog.DEPOSIT },
+                            onWithdraw = { dialog = PlanDialog.WITHDRAW }
+                        )
+                        SectionHeader("Amplop Anggaran", action = "Tambah", onAction = { dialog = PlanDialog.ENVELOPE })
+                        EnvelopeList(
+                            envelopes = state.envelopes,
+                            onAddSpent = { spentFor = it },
+                            onDelete = { vm.deleteEnvelope(it, report) }
+                        )
+                        SectionHeader("Cicilan & Tagihan", action = "Tambah", onAction = { dialog = PlanDialog.BILL })
+                        BillList(
+                            bills = state.bills,
+                            onTogglePaid = { vm.togglePaid(it, report) },
+                            onDelete = { vm.deleteBill(it, report) }
                         )
                     }
-                    Text(
-                        "${state.readinessPct}%",
-                        style = OjolText.TitleLg,
-                        color = OjolColors.Primary,
-                        modifier = Modifier.testTag("plan_readiness")
-                    )
                 }
-            }
-
-            MonthlyTargetCard(
-                earned = state.monthlyEarned,
-                target = state.monthlyTarget,
-                pct = state.targetPct,
-                progress = state.targetProgress,
-                daysLeft = state.workDaysLeft,
-                remaining = state.remaining,
-                perDay = state.neededPerDay
-            )
-
-            Text("Amplop Digital Otomatis", style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold))
-            Text(
-                "Cuan trip harian disisihkan tanpa bikin pusing",
-                style = OjolText.BodySm,
-                color = OjolColors.TextVariant
-            )
-            state.envelopes.chunked(2).forEachIndexed { rowIndex, pair ->
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    pair.forEachIndexed { i, env ->
-                        EnvelopeCard(env, envelopeIcons[(rowIndex * 2 + i) % envelopeIcons.size], Modifier.weight(1f))
-                    }
-                }
-            }
-
-            LeasingCard(
-                name = state.leasingName,
-                due = state.leasingDueLabel,
-                daysLeft = state.leasingDaysLeft,
-                amount = state.leasingAmount,
-                dailySetAside = state.leasingDailySetAside,
-                paid = state.leasingPaid,
-                onPay = vm::payLeasing
-            )
-
-            BillsCard(bills = state.bills, onAdd = { dialog = PlanDialog.BILL })
-
-            EmergencyCard(
-                fund = state.emergencyFund,
-                target = state.emergencyTarget,
-                progress = state.fundProgress,
-                coverDays = state.fundCoverDays,
-                onAdd = { dialog = PlanDialog.SAVE },
-                onWithdraw = { dialog = PlanDialog.WITHDRAW }
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(OjolColors.GrayBox)
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconBox(Icons.Filled.Tune, size = 40.dp, radius = 10.dp, bg = OjolColors.GrayBox2)
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Widget Layar Kunci Aktif", style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                    Text(
-                        "Pantau sisa target Tupo langsung dari holder motor.",
-                        style = OjolText.BodySm,
-                        color = OjolColors.TextVariant
-                    )
-                }
-                Text(
-                    "Pasang",
-                    style = OjolText.LabelLg,
-                    color = OjolColors.Primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(OjolColors.Card)
-                        .clickableNoRipple { context.toast("Widget layar kunci (demo)") }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                )
             }
         }
     }
 
     when (dialog) {
-        PlanDialog.SAVE -> AmountDialog(
-            title = "Tambah Simpanan",
-            confirmLabel = "Simpan",
-            hint = "Nominal masuk ke Kas Dana Darurat.",
+        PlanDialog.NONE -> Unit
+        PlanDialog.TARGETS -> TargetsDialog(
+            monthly = state.monthlyTarget,
+            emergency = state.emergencyTarget,
+            saving = state.saving,
             onDismiss = { dialog = PlanDialog.NONE },
-            onConfirm = {
-                vm.addSavings(it)
-                dialog = PlanDialog.NONE
-            }
+            onSave = { monthly, emergency -> vm.saveTargets(monthly, emergency, close) }
+        )
+        PlanDialog.DEPOSIT -> AmountDialog(
+            title = "Setor ke Dana Darurat",
+            confirmLabel = "Setor",
+            onDismiss = { dialog = PlanDialog.NONE },
+            onConfirm = { if (it > 0) vm.moveSavings(it, close) }
         )
         PlanDialog.WITHDRAW -> AmountDialog(
-            title = "Tarik Dana",
+            title = "Tarik dari Dana Darurat",
             confirmLabel = "Tarik",
-            hint = "Saldo tersedia ${formatRupiah(state.emergencyFund)}.",
+            hint = "Saldo saat ini ${formatRupiah(state.balance)}",
             onDismiss = { dialog = PlanDialog.NONE },
+            onConfirm = { if (it > 0) vm.moveSavings(-it, close) }
+        )
+        PlanDialog.ENVELOPE -> EnvelopeDialog(
+            saving = state.saving,
+            onDismiss = { dialog = PlanDialog.NONE },
+            onSave = { title, amount -> vm.addEnvelope(title, amount, close) }
+        )
+        PlanDialog.BILL -> BillDialog(
+            saving = state.saving,
+            onDismiss = { dialog = PlanDialog.NONE },
+            onSave = { kind, name, amount, due -> vm.addBill(kind, name, amount, due, close) }
+        )
+    }
+    spentFor?.let { envelope ->
+        AmountDialog(
+            title = "Pemakaian ${envelope.title}",
+            confirmLabel = "Tambah",
+            hint = "Terpakai ${formatRupiah(envelope.spent)} dari ${formatRupiah(envelope.amount)}",
+            onDismiss = { spentFor = null },
             onConfirm = {
-                vm.withdraw(it)
-                dialog = PlanDialog.NONE
+                if (it > 0) {
+                    vm.addEnvelopeSpent(envelope, it, report)
+                    spentFor = null
+                }
             }
         )
-        PlanDialog.BILL -> AddBillDialog(
-            onDismiss = { dialog = PlanDialog.NONE },
-            onConfirm = { name, amount ->
-                vm.addBill(name, amount)
-                dialog = PlanDialog.NONE
-            }
-        )
-        PlanDialog.NONE -> Unit
     }
 }
 
-private val envelopeIcons = listOf(
-    Icons.Filled.LocalGasStation,
-    Icons.Filled.Payments,
-    Icons.Filled.Build,
-    Icons.Filled.Home
-)
+@Composable
+private fun TargetCard(target: Long, profit: Long?, progress: Float, onEdit: () -> Unit) {
+    OjolCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), padding = 16.dp) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Target Laba Bulan Ini",
+                style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+                color = OjolColors.TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                if (target > 0) "Ubah" else "Atur",
+                style = OjolText.LabelLg,
+                color = OjolColors.Primary,
+                modifier = Modifier.clickable(onClick = onEdit).padding(vertical = 4.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        if (target <= 0) {
+            Text(
+                "Belum ada target. Atur target laba bulanan untuk memantau progres.",
+                style = OjolText.BodyMd,
+                color = OjolColors.TextVariant
+            )
+        } else {
+            Text(
+                profit?.let { formatRupiah(it) } ?: "-",
+                style = OjolText.HeadlineLg,
+                color = OjolColors.Primary
+            )
+            Text("dari target ${formatRupiah(target)}", style = OjolText.BodyMd, color = OjolColors.TextVariant)
+            Spacer(Modifier.height(10.dp))
+            ProgressLine(progress = progress, color = OjolColors.Primary)
+            Spacer(Modifier.height(4.dp))
+            Text("${(progress * 100).toInt()}% tercapai", style = OjolText.BodySm, color = OjolColors.TextVariant)
+        }
+    }
+}
 
 @Composable
-private fun MonthlyTargetCard(
-    earned: Long,
-    target: Long,
-    pct: Int,
-    progress: Float,
-    daysLeft: Int,
-    remaining: Long,
-    perDay: Long
-) {
-    OjolCard(padding = 18.dp) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Text("TARGET CUAN BULAN INI", style = OjolText.LabelMd, color = OjolColors.TextVariant)
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(
-                        "Rp " + formatNumber(earned),
-                        style = OjolText.HeadlineLg.copy(fontSize = 26.sp, fontWeight = FontWeight.Bold),
-                        color = OjolColors.TextPrimary
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("/ Rp ${formatDecimalJuta(target)}", style = OjolText.BodySm, color = OjolColors.TextVariant)
-                }
-            }
-            Pill("$pct% Tercapai", bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep)
-        }
-        Spacer(Modifier.height(10.dp))
-        ProgressLine(progress = progress, color = OjolColors.Primary)
-        Spacer(Modifier.height(6.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.CalendarMonth,
-                    contentDescription = null,
-                    tint = OjolColors.TextVariant,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text("Sisa $daysLeft hari kerja", style = OjolText.BodySm, color = OjolColors.TextVariant)
-            }
-            Text("Kurang Rp ${formatNumber(remaining)}", style = OjolText.LabelMd, color = OjolColors.Primary)
+private fun FundCard(balance: Long, target: Long, progress: Float, onDeposit: () -> Unit, onWithdraw: () -> Unit) {
+    OjolCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), padding = 16.dp) {
+        Text(
+            "Dana Darurat",
+            style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+            color = OjolColors.TextPrimary
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(formatRupiah(balance), style = OjolText.HeadlineLg, color = OjolColors.PrimaryDeep)
+        if (target > 0) {
+            Text("dari target ${formatRupiah(target)}", style = OjolText.BodyMd, color = OjolColors.TextVariant)
+            Spacer(Modifier.height(10.dp))
+            ProgressLine(progress = progress, color = OjolColors.PrimaryDeep)
         }
         Spacer(Modifier.height(12.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(OjolColors.GrayBox)
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Filled.TwoWheeler,
-                contentDescription = null,
-                tint = OjolColors.Primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                "Butuh Rp ${formatNumber(perDay)} / hari untuk tembus target bulanan. Gas tipis-tipis!",
-                style = OjolText.BodySm,
-                color = OjolColors.TextPrimary
-            )
-        }
-        Spacer(Modifier.height(14.dp))
-        Text("PROGRES INSENTIF & BONUS MITRA", style = OjolText.LabelMd, color = OjolColors.TextVariant)
-        Spacer(Modifier.height(6.dp))
-        IncentiveRow(
-            Icons.Filled.Flag,
-            "Gojek Jawara",
-            "Mingguan",
-            "120 / 150 Poin (Sisa 30 Poin)",
-            "+Rp 150.000",
-            "Reward Tupo"
-        )
-        IncentiveRow(
-            Icons.Filled.EmojiEvents,
-            "Grab Jam Sibuk",
-            "Hari Ini",
-            "32 / 40 Trip (Sisa 8 Trip)",
-            "+Rp 80.000",
-            "Bonus Target"
-        )
-    }
-}
-
-private fun formatDecimalJuta(value: Long): String =
-    com.ojolfund.app.data.formatDecimal(value / 1_000_000.0, 1).replace(",0", "") + " jt"
-
-@Composable
-private fun IncentiveRow(
-    icon: ImageVector,
-    title: String,
-    tag: String,
-    progress: String,
-    reward: String,
-    rewardNote: String
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconBox(
-            icon,
-            size = 36.dp,
-            radius = 10.dp,
-            bg = OjolColors.GrayBox2,
-            tint = OjolColors.TextVariant,
-            iconSize = 20.dp
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-                Spacer(Modifier.width(6.dp))
-                Pill(tag, bg = OjolColors.GrayBox2, fg = OjolColors.TextVariant, textSize = 10.sp)
-            }
-            Text(progress, style = OjolText.BodySm, color = OjolColors.TextVariant)
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(reward, style = OjolText.TitleMd, color = OjolColors.Primary)
-            Text(rewardNote, style = OjolText.BodySm, color = OjolColors.TextVariant)
-        }
-    }
-}
-
-@Composable
-private fun EnvelopeCard(env: Envelope, icon: ImageVector, modifier: Modifier = Modifier) {
-    OjolCard(modifier = modifier, padding = 14.dp) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconBox(
-                icon,
-                size = 32.dp,
-                radius = 8.dp,
-                bg = OjolColors.GrayBox2,
-                tint = OjolColors.TextVariant,
-                iconSize = 18.dp
-            )
-            Spacer(Modifier.weight(1f))
-            Pill(env.status, bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep, textSize = 10.sp)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(env.title, style = OjolText.BodySm, color = OjolColors.TextVariant)
-        Text(
-            "Rp ${formatNumber(env.amount)}",
-            style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
-            color = OjolColors.Primary
-        )
-        Text(env.subtitle, style = OjolText.BodySm.copy(fontSize = 11.sp), color = OjolColors.TextVariant)
-    }
-}
-
-@Composable
-private fun LeasingCard(
-    name: String,
-    due: String,
-    daysLeft: Int,
-    amount: Long,
-    dailySetAside: Long,
-    paid: Boolean,
-    onPay: () -> Unit
-) {
-    OjolCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.Filled.TwoWheeler,
-                contentDescription = null,
-                tint = OjolColors.Primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                "Cicilan Leasing Utama",
-                style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier.weight(1f)
-            )
-            Pill(
-                if (paid) "Lunas ✓" else "Tersisa $daysLeft Hari",
-                bg = OjolColors.Aqua,
-                fg = OjolColors.PrimaryDeep
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(OjolColors.GrayBox)
-                .padding(14.dp)
-        ) {
-            Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) {
-                    Text(name, style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                    Text(due, style = OjolText.BodySm, color = OjolColors.TextVariant)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Rp ${formatNumber(amount)}", style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold))
-                    Text(
-                        if (paid) "✔ Sudah dibayar" else "✔ 100% Siap Bayar",
-                        style = OjolText.LabelMd,
-                        color = OjolColors.Primary
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            ProgressLine(progress = 1f, color = OjolColors.Primary)
-            Spacer(Modifier.height(4.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    "Celengan Harian: Rp ${formatNumber(dailySetAside)}",
-                    style = OjolText.BodySm,
-                    color = OjolColors.TextVariant
-                )
-                Text("Target Lunas", style = OjolText.BodySm, color = OjolColors.TextVariant)
-            }
-        }
-        Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton(
-                text = if (paid) "Sudah Dibayar" else "Bayar Sekarang",
-                onClick = onPay,
-                enabled = !paid,
-                leadingIcon = Icons.Filled.AccountBalanceWallet,
-                modifier = Modifier.weight(1.4f).testTag("plan_pay"),
-                height = 48.dp
-            )
+            SoftButton(text = "Setor", onClick = onDeposit, modifier = Modifier.weight(1f))
             SoftButton(
-                text = "Tandai Lunas",
-                onClick = onPay,
-                modifier = Modifier.weight(1f),
-                fg = OjolColors.TextPrimary
-            )
-        }
-    }
-}
-
-@Composable
-private fun BillsCard(bills: List<Bill>, onAdd: () -> Unit) {
-    OjolCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "TAGIHAN PENDUKUNG DRIVER",
-                style = OjolText.LabelMd,
-                color = OjolColors.TextVariant,
-                modifier = Modifier.weight(1f)
-            )
-            Row(
-                modifier = Modifier.clickableNoRipple(onAdd).testTag("plan_add_bill"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.Filled.Add,
-                    contentDescription = null,
-                    tint = OjolColors.Primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text("Tambah Pos", style = OjolText.LabelMd, color = OjolColors.Primary)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        bills.forEach { bill ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconBox(
-                    Icons.Filled.AddCircleOutline,
-                    size = 36.dp,
-                    radius = 10.dp,
-                    bg = OjolColors.Aqua,
-                    iconSize = 20.dp
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(bill.name, style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-                    Text(bill.dueLabel, style = OjolText.BodySm, color = OjolColors.TextVariant)
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Rp ${formatNumber(bill.amount)}", style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                    Text(bill.statusLabel, style = OjolText.LabelMd, color = OjolColors.Primary)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmergencyCard(
-    fund: Long,
-    target: Long,
-    progress: Float,
-    coverDays: Int,
-    onAdd: () -> Unit,
-    onWithdraw: () -> Unit
-) {
-    OjolCard {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBox(Icons.Filled.Savings, size = 44.dp, radius = 22.dp, bg = OjolColors.Aqua)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("Kas Dana Darurat", style = OjolText.TitleLg.copy(fontWeight = FontWeight.Bold))
-                Text(
-                    "Bantalan aman saat mogok atau sepi order",
-                    style = OjolText.BodySm,
-                    color = OjolColors.TextVariant
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(OjolColors.GrayBox)
-                .padding(14.dp)
-        ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("Total Terkumpul", style = OjolText.BodySm, color = OjolColors.TextVariant)
-                    Text(
-                        "Rp ${formatNumber(fund)}",
-                        style = OjolText.HeadlineMd.copy(fontWeight = FontWeight.Bold),
-                        color = OjolColors.Primary,
-                        modifier = Modifier.testTag("plan_fund")
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Text("Target Minimal", style = OjolText.BodySm, color = OjolColors.TextVariant)
-                    Text("Rp ${formatNumber(target)}", style = OjolText.TitleMd)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            ProgressLine(progress = progress, color = OjolColors.Primary)
-            Spacer(Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    Icons.Filled.CheckCircle,
-                    contentDescription = null,
-                    tint = OjolColors.Primary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    "Cukup untuk $coverDays hari biaya hidup jika mendadak sakit atau servis besar.",
-                    style = OjolText.BodySm,
-                    color = OjolColors.TextVariant
-                )
-            }
-        }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PrimaryButton(
-                text = "Tambah Simpanan",
-                onClick = onAdd,
-                leadingIcon = Icons.Filled.Add,
-                modifier = Modifier.weight(1.3f).testTag("plan_add_savings"),
-                height = 48.dp
-            )
-            SoftButton(
-                text = "Tarik Dana",
+                text = "Tarik",
                 onClick = onWithdraw,
                 modifier = Modifier.weight(1f),
-                fg = OjolColors.TextPrimary
+                fg = OjolColors.TextVariant
             )
         }
     }
 }
 
 @Composable
-private fun AddBillDialog(onDismiss: () -> Unit, onConfirm: (String, Long) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var amount by remember { mutableLongStateOf(0L) }
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = OjolColors.Card) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Tambah Pos Tagihan", style = OjolText.TitleLg, color = OjolColors.TextPrimary)
-                OjolTextField(
-                    label = "Nama Tagihan",
-                    value = name,
-                    onValueChange = { name = it },
-                    placeholder = "Contoh: Pulsa & Paket Data"
-                )
-                Text("Nominal per Bulan", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
-                AmountField(value = amount, onValueChange = { amount = it })
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton(
-                        text = "Batal",
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f),
-                        fg = OjolColors.TextVariant
+private fun EnvelopeList(envelopes: List<EnvelopeDto>, onAddSpent: (EnvelopeDto) -> Unit, onDelete: (String) -> Unit) {
+    OjolCard(modifier = Modifier.fillMaxWidth(), padding = 0.dp) {
+        if (envelopes.isEmpty()) {
+            Text(
+                "Belum ada amplop. Buat amplop untuk BBM, makan, atau servis.",
+                style = OjolText.BodyMd,
+                color = OjolColors.TextVariant,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+        envelopes.forEach { env ->
+            val progress = if (env.amount > 0) env.spent.toFloat() / env.amount else 0f
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        env.title,
+                        style = OjolText.TitleMd,
+                        color = OjolColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
                     )
-                    PrimaryButton(
-                        text = "Tambah",
-                        onClick = { onConfirm(name, amount) },
-                        modifier = Modifier.weight(1f),
-                        height = 48.dp
+                    Text(
+                        "+ Pakai",
+                        style = OjolText.LabelLg,
+                        color = OjolColors.Primary,
+                        modifier = Modifier.clickable { onAddSpent(env) }.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Hapus ${env.title}",
+                        tint = OjolColors.TextSecondary,
+                        modifier = Modifier.size(22.dp).clickable { onDelete(env.id) }
                     )
                 }
+                Text(
+                    "${formatRupiah(env.spent)} dari ${formatRupiah(env.amount)}",
+                    style = OjolText.BodySm,
+                    color = if (progress > 1f) OjolColors.ExpenseText else OjolColors.TextVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                ProgressLine(
+                    progress = progress,
+                    color = if (progress > 1f) OjolColors.ExpenseText else OjolColors.Primary
+                )
             }
         }
     }
 }
 
-/** Klik tanpa efek ripple agar teks kecil tidak terlihat berat. */
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier = this.then(
-    Modifier.clickable(onClick = onClick)
-)
+@Composable
+private fun BillList(bills: List<BillDto>, onTogglePaid: (BillDto) -> Unit, onDelete: (String) -> Unit) {
+    OjolCard(modifier = Modifier.fillMaxWidth(), padding = 0.dp) {
+        if (bills.isEmpty()) {
+            Text(
+                "Belum ada cicilan atau tagihan.",
+                style = OjolText.BodyMd,
+                color = OjolColors.TextVariant,
+                modifier = Modifier.padding(16.dp)
+            )
+        }
+        bills.forEach { bill ->
+            val due = bill.dueDate?.let { parseIsoMillis("${it}T00:00:00") }?.let { fullDateLabel(it) }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(bill.name, style = OjolText.TitleMd, color = OjolColors.TextPrimary)
+                    Text(
+                        listOfNotNull(
+                            formatRupiah(bill.amount),
+                            if (bill.kind == "leasing") "Cicilan" else "Tagihan",
+                            due?.let { "Jatuh tempo $it" }
+                        ).joinToString(" • "),
+                        style = OjolText.BodySm,
+                        color = OjolColors.TextVariant
+                    )
+                }
+                Pill(
+                    if (bill.paid) "Lunas" else "Belum",
+                    bg = if (bill.paid) OjolColors.Aqua else OjolColors.WarningBg,
+                    fg = if (bill.paid) OjolColors.PrimaryDeep else OjolColors.MaximText,
+                    textSize = 10.sp,
+                    modifier = Modifier.clickable { onTogglePaid(bill) }
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = "Hapus ${bill.name}",
+                    tint = OjolColors.TextSecondary,
+                    modifier = Modifier.size(22.dp).clickable { onDelete(bill.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TargetsDialog(
+    monthly: Long,
+    emergency: Long,
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (monthly: Long, emergency: Long) -> Unit
+) {
+    var monthlyValue by remember { mutableLongStateOf(monthly) }
+    var emergencyValue by remember { mutableLongStateOf(emergency) }
+    FormDialog(
+        title = "Atur Target",
+        confirmLabel = "Simpan",
+        saving = saving,
+        onDismiss = onDismiss,
+        onConfirm = { onSave(monthlyValue, emergencyValue) }
+    ) {
+        Text("Target laba bulanan", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
+        AmountField(value = monthlyValue, onValueChange = { monthlyValue = it })
+        Text("Target dana darurat", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
+        AmountField(value = emergencyValue, onValueChange = { emergencyValue = it })
+    }
+}
+
+@Composable
+private fun EnvelopeDialog(saving: Boolean, onDismiss: () -> Unit, onSave: (title: String, amount: Long) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var amount by remember { mutableLongStateOf(0L) }
+    var error by remember { mutableStateOf<String?>(null) }
+    FormDialog(
+        title = "Tambah Amplop",
+        confirmLabel = "Simpan",
+        saving = saving,
+        onDismiss = onDismiss,
+        onConfirm = {
+            error = if (title.isBlank()) "Nama amplop wajib diisi" else null
+            if (error == null) onSave(title, amount)
+        }
+    ) {
+        OjolTextField(
+            label = "Nama amplop",
+            value = title,
+            onValueChange = { title = it.take(100) },
+            placeholder = "Bensin mingguan",
+            error = error,
+            capitalization = KeyboardCapitalization.Sentences
+        )
+        Text("Anggaran", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
+        AmountField(value = amount, onValueChange = { amount = it })
+    }
+}
+
+@Composable
+private fun BillDialog(
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (kind: String, name: String, amount: Long, dueDate: String?) -> Unit
+) {
+    var leasing by remember { mutableStateOf(true) }
+    var name by remember { mutableStateOf("") }
+    var amount by remember { mutableLongStateOf(0L) }
+    var due by remember { mutableStateOf("") }
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var amountError by remember { mutableStateOf<String?>(null) }
+    var dueError by remember { mutableStateOf<String?>(null) }
+    FormDialog(
+        title = "Tambah Cicilan atau Tagihan",
+        confirmLabel = "Simpan",
+        saving = saving,
+        onDismiss = onDismiss,
+        onConfirm = {
+            nameError = if (name.isBlank()) "Nama wajib diisi" else null
+            amountError = if (amount < 1) "Nominal minimal Rp1" else null
+            dueError = if (due.isNotBlank() && !DATE_FORMAT.matches(due)) "Format tanggal: 2027-01-31" else null
+            if (nameError == null && amountError == null && dueError == null) {
+                onSave(if (leasing) "leasing" else "bill", name, amount, due.ifBlank { null })
+            }
+        }
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChoiceChip(text = "Cicilan", selected = leasing, onClick = { leasing = true })
+            ChoiceChip(text = "Tagihan", selected = !leasing, onClick = { leasing = false })
+        }
+        OjolTextField(
+            label = "Nama",
+            value = name,
+            onValueChange = { name = it.take(100) },
+            placeholder = "Cicilan motor",
+            error = nameError,
+            capitalization = KeyboardCapitalization.Sentences
+        )
+        Text("Nominal", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
+        AmountField(value = amount, onValueChange = { amount = it })
+        amountError?.let { Text(it, style = OjolText.BodySm, color = OjolColors.ExpenseText) }
+        OjolTextField(
+            label = "Jatuh tempo (opsional)",
+            value = due,
+            onValueChange = { due = it.take(10) },
+            placeholder = "2027-01-31",
+            error = dueError,
+            keyboardType = KeyboardType.Number
+        )
+    }
+}

@@ -48,9 +48,3 @@ data class PeriodReport(
 object ReportData {
     const val DEPRECIATION_PER_KM = 120L
 }
-
-// ------------------------------------------------------------------ Target & cicilan
-
-data class Envelope(val title: String, val amount: Long, val subtitle: String, val status: String)
-
-data class Bill(val name: String, val dueLabel: String, val amount: Long, val statusLabel: String)

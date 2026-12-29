@@ -144,4 +144,18 @@ class SummaryViewModelTest {
         assertEquals(0L, repository.result.otherCost)
         assertEquals(7_000L, repository.result.copy(operational = 22_000).otherCost)
     }
+
+    @Test
+    fun refreshKeepsNumbersAndReloadsOnlyAfterFirstLoad() = runTest {
+        val vm = viewModel()
+        vm.refresh()
+        advanceUntilIdle()
+        assertEquals(1, repository.dates.size)
+
+        vm.refresh()
+        assertFalse(vm.state.value.loading)
+        assertNotNull(vm.state.value.summary)
+        advanceUntilIdle()
+        assertEquals(2, repository.dates.size)
+    }
 }

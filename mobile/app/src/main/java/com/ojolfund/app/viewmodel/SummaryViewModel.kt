@@ -54,11 +54,26 @@ class SummaryViewModel(
 
     fun retry() = load(_state.value.dayOffset)
 
-    private fun load(offset: Int) {
+    /** Muat ulang tanpa mengosongkan angka yang tampil (kembali dari layar catat). Diabaikan saat sedang memuat. */
+    fun refresh() {
+        if (!_state.value.loading) load(_state.value.dayOffset, silent = true)
+    }
+
+    private fun load(offset: Int, silent: Boolean = false) {
         job?.cancel()
         val day = wibDayMillis(clock(), offset)
         _state.update {
-            it.copy(dayOffset = offset, dateLabel = fullDateLabel(day), loading = true, error = null, summary = null)
+            if (silent) {
+                it.copy(error = null)
+            } else {
+                it.copy(
+                    dayOffset = offset,
+                    dateLabel = fullDateLabel(day),
+                    loading = true,
+                    error = null,
+                    summary = null
+                )
+            }
         }
         job = viewModelScope.launch {
             when (val result = repository.summary(wibDateParam(day))) {

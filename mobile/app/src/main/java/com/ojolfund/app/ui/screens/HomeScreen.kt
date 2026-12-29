@@ -33,7 +33,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Receipt
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.ShoppingBag
-import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.TwoWheeler
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,8 +55,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ojolfund.app.data.Transaction
+import com.ojolfund.app.data.formatDecimal
 import com.ojolfund.app.data.formatRupiah
+import com.ojolfund.app.data.greeting
 import com.ojolfund.app.data.repository.EmptyTransactionRepository
+import com.ojolfund.app.data.wibHour
 import com.ojolfund.app.ui.components.CountUpText
 import com.ojolfund.app.ui.components.ErrorState
 import com.ojolfund.app.ui.components.IconBox
@@ -75,10 +77,13 @@ import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.viewmodel.LedgerViewModel
+import com.ojolfund.app.viewmodel.SummaryViewModel
 
 @Composable
 fun HomeScreen(
     ledgerVm: LedgerViewModel,
+    summaryVm: SummaryViewModel,
+    userName: String?,
     onAddExpense: () -> Unit,
     onAddOrder: () -> Unit,
     onFuel: () -> Unit,
@@ -93,8 +98,14 @@ fun HomeScreen(
     val transactions by ledgerVm.transactions.collectAsState()
     val recentLoading by ledgerVm.recentLoading.collectAsState()
     val recentError by ledgerVm.recentError.collectAsState()
-    val loading = rememberSkeletonLoading("home")
-    LaunchedEffect(Unit) { ledgerVm.refreshRecent() }
+    val firstName = userName?.substringBefore(' ')?.ifBlank { null } ?: "Driver"
+    val day by summaryVm.state.collectAsState()
+    val summary = day.summary
+    val loading = rememberSkeletonLoading("home") || day.loading
+    LaunchedEffect(Unit) {
+        ledgerVm.refreshRecent()
+        summaryVm.refresh()
+    }
 
     Column(
         Modifier
@@ -107,7 +118,10 @@ fun HomeScreen(
             onAvatar = onProfile
         )
 
-        OjolRefreshBox(Modifier.weight(1f), onRefreshed = { ledgerVm.refreshRecent() }) {
+        OjolRefreshBox(Modifier.weight(1f), onRefreshed = {
+            ledgerVm.refreshRecent()
+            summaryVm.refresh()
+        }) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -125,7 +139,7 @@ fun HomeScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                "Selamat pagi, Driver Budi! 👋",
+                                "${greeting(wibHour())}, $firstName! 👋",
                                 style = OjolText.HeadlineLg,
                                 color = OjolColors.TextPrimary
                             )
@@ -134,6 +148,12 @@ fun HomeScreen(
                                 style = OjolText.BodyMd,
                                 color = OjolColors.TextVariant
                             )
+                        }
+                    }
+
+                    day.error?.let {
+                        OjolCard(modifier = Modifier.fillMaxWidth()) {
+                            ErrorState(message = it, onRetry = summaryVm::retry)
                         }
                     }
 
@@ -181,7 +201,7 @@ fun HomeScreen(
                             }
 
                             Pill(
-                                "Kamis, 24 Okt 2024",
+                                day.dateLabel,
                                 bg = OjolColors.GrayBox2,
                                 fg = OjolColors.TextVariant,
                                 textSize = 10.sp
@@ -191,48 +211,43 @@ fun HomeScreen(
                         Spacer(Modifier.height(10.dp))
 
                         CountUpText(
-                            "Rp125.000",
+                            rp(summary?.net),
                             style = OjolText.Display.copy(fontSize = 38.sp),
                             color = OjolColors.Primary
                         )
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                Icons.Filled.TrendingUp,
-                                contentDescription = null,
-                                tint = OjolColors.PrimaryDeep,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                "+18% dibanding kemarin di jam yang sama",
-                                style = OjolText.BodySm,
-                                color = OjolColors.PrimaryDeep
-                            )
-                        }
+                        Text(
+                            if (summary == null) {
+                                "Data hari ini belum termuat"
+                            } else if (summary.isEmpty) {
+                                "Belum ada catatan hari ini"
+                            } else {
+                                "${summary.orders} order, ${summary.expenseCount} pengeluaran tercatat"
+                            },
+                            style = OjolText.BodySm,
+                            color = OjolColors.TextVariant
+                        )
 
                         Spacer(Modifier.height(14.dp))
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MiniStat(
                                 "Kotor",
-                                "Rp165.000",
+                                rp(summary?.gross),
                                 OjolColors.TextPrimary,
                                 OjolColors.GrayBox,
                                 Modifier.weight(1f)
                             )
                             MiniStat(
                                 "Potongan",
-                                "-Rp25.000",
+                                rp(summary?.commission?.let { -it }),
                                 OjolColors.ExpenseText,
                                 OjolColors.GrayBox,
                                 Modifier.weight(1f)
                             )
                             MiniStat(
                                 "Operasional",
-                                "-Rp15.000",
+                                rp(summary?.operational?.let { -it }),
                                 OjolColors.ExpenseText,
                                 OjolColors.ExpenseBg,
                                 Modifier.weight(1f)
@@ -334,7 +349,7 @@ fun HomeScreen(
                         StatCard(
                             Icons.Filled.Payments,
                             "Pendapatan Kotor",
-                            "Rp165.000",
+                            rp(summary?.gross),
                             "Total ongkos pelanggan",
                             OjolColors.TextPrimary,
                             Modifier.weight(1f)
@@ -342,11 +357,11 @@ fun HomeScreen(
                         StatCard(
                             Icons.Filled.Percent,
                             "Potongan Platform",
-                            "Rp25.000",
+                            rp(summary?.commission),
                             "Bagi hasil rata-rata",
                             OjolColors.TextPrimary,
                             Modifier.weight(1f),
-                            suffix = " (15%)"
+                            suffix = " (${formatDecimal(summary?.commissionPct ?: 0.0, 0)}%)"
                         )
                     }
 
@@ -354,8 +369,8 @@ fun HomeScreen(
                         StatCard(
                             Icons.Filled.ShoppingBag,
                             "Total Pengeluaran",
-                            "Rp15.000",
-                            "Parkir & konsumsi",
+                            rp(summary?.operational),
+                            "${summary?.expenseCount ?: 0} catatan",
                             OjolColors.ExpenseText,
                             Modifier.weight(1f),
                             iconTint = OjolColors.ExpenseText
@@ -363,8 +378,8 @@ fun HomeScreen(
                         StatCard(
                             Icons.Filled.CheckCircle,
                             "Jumlah Order",
-                            "9 Order",
-                            "Semua selesai lancar",
+                            "${summary?.orders ?: 0} Order",
+                            "Order tercatat hari ini",
                             OjolColors.PrimaryDeep,
                             Modifier.weight(1f)
                         )
@@ -503,6 +518,8 @@ fun HomeScreen(
         }
     }
 }
+
+private fun rp(value: Long?): String = if (value == null) "–" else formatRupiah(value)
 
 @Composable
 private fun MiniStat(label: String, value: String, valueColor: Color, bg: Color, modifier: Modifier = Modifier) {
@@ -782,9 +799,12 @@ private fun UpcomingRow(icon: ImageVector, title: String, subtitle: String, onCl
 @Composable
 fun HomeScreenPreview() {
     val ledgerVm = remember { LedgerViewModel(EmptyTransactionRepository) }
+    val summaryVm = remember { SummaryViewModel(EmptyTransactionRepository) }
 
     HomeScreen(
         ledgerVm = ledgerVm,
+        summaryVm = summaryVm,
+        userName = "Budi",
         onAddExpense = {},
         onAddOrder = {},
         onFuel = {},

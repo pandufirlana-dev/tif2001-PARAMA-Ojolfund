@@ -48,7 +48,7 @@ app.use('/api/v1', resourceRoutes);
 // Endpoint uji Sentry: hanya aktif di luar production, atau jika ENABLE_SENTRY_TEST=true.
 if (process.env.NODE_ENV !== 'production' || process.env.ENABLE_SENTRY_TEST === 'true') {
   app.get('/api/v1/debug-sentry', () => {
-    throw new Error('OjolFund debug: uji pemantauan Sentry server');
+    throw new Error('OjolFund debug: uji memantau Sentry server');
   });
 }
 

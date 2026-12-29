@@ -122,6 +122,17 @@ fun parseIsoMillis(iso: String): Long? = try {
 
 private fun wibCalendar(millis: Long): Calendar = Calendar.getInstance(WIB).also { it.timeInMillis = millis }
 
+/** Jam (0-23) pada zona WIB. */
+fun wibHour(millis: Long = System.currentTimeMillis()): Int = wibCalendar(millis).get(Calendar.HOUR_OF_DAY)
+
+/** Sapaan menurut jam WIB: pagi 4-10, siang 11-14, sore 15-17, selain itu malam. */
+fun greeting(hour: Int): String = when (hour) {
+    in 4..10 -> "Selamat pagi"
+    in 11..14 -> "Selamat siang"
+    in 15..17 -> "Selamat sore"
+    else -> "Selamat malam"
+}
+
 fun timeLabel(millis: Long): String {
     val c = wibCalendar(millis)
     return "%02d:%02d".format(Locale.US, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))

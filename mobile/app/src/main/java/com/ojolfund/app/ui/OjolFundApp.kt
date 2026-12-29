@@ -66,6 +66,7 @@ import com.ojolfund.app.viewmodel.LedgerViewModel
 import com.ojolfund.app.viewmodel.PlanViewModel
 import com.ojolfund.app.viewmodel.ProfileViewModel
 import com.ojolfund.app.viewmodel.SaveResult
+import com.ojolfund.app.viewmodel.SummaryViewModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -223,8 +224,11 @@ private fun AppScaffold(
                 )
             }
             composable(Routes.HOME) {
+                val profile by profileVm.profile.collectAsState()
                 HomeScreen(
                     ledgerVm = ledgerVm,
+                    summaryVm = viewModel(factory = SummaryViewModel.Factory),
+                    userName = profile?.name,
                     onAddExpense = { nav.navigate(Routes.ADD_EXPENSE) },
                     onAddOrder = { nav.navigate(Routes.ADD_ORDER) },
                     onFuel = { nav.navigate(Routes.FUEL) },

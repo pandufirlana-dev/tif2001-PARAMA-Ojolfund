@@ -31,6 +31,7 @@ const checkField = (f, raw) => {
       const limit = f.max === undefined ? 150 : f.max;
       if (text.length > limit) return { error: `${label} maksimal ${limit} karakter` };
       if (!text) return f.required ? { error: `${label} wajib diisi` } : { value: null };
+      if (f.pattern && !f.pattern.test(text)) return { error: `${label} ${f.patternMsg}` };
       return { value: text };
     }
     case 'int':
@@ -60,6 +61,11 @@ const checkField = (f, raw) => {
       return f.values.includes(raw)
         ? { value: raw }
         : { error: `${label} harus salah satu dari: ${f.values.join(', ')}` };
+    case 'list':
+      if (!Array.isArray(raw) || !raw.every((v) => f.values.includes(v))) {
+        return { error: `${label} harus daftar dari: ${f.values.join(', ')}` };
+      }
+      return { value: [...new Set(raw)] };
     case 'ref':
       return isUuid(raw) ? { value: raw } : { error: `${label} bukan ID yang valid` };
     default:
@@ -103,9 +109,11 @@ const placeholder = (f, i, update) => {
 const notFound = (res) => res.status(404).json({ message: 'Data tidak ditemukan' });
 
 // Pabrik CRUD untuk tabel milik user (kolom user_id). Semua query dibatasi user_id pemilik token.
-// cfg: { table, fields, order, filters, range, cross, extra, conflict }
+// cfg: { table, fields, order, filters, range, cross, extra, conflict, from, select, after }
+// from/select: sumber dan kolom untuk GET (mis. JOIN agregat); after(row, userId): kerja tambahan setelah simpan.
 const makeCrud = (cfg) => {
-  const { table, fields, order, filters = [], range, cross, extra, conflict } = cfg;
+  const { table, fields, order, filters = [], range, cross, extra, conflict, after } = cfg;
+  const { from = table, select = '*' } = cfg;
 
   const toJson = (row) => {
     const out = { id: row.id };
@@ -178,7 +186,7 @@ const makeCrud = (cfg) => {
         params,
       );
       const rows = await pool.query(
-        `SELECT * FROM ${table} WHERE ${where} ORDER BY ${order}
+        `SELECT ${select} FROM ${from} WHERE ${where} ORDER BY ${order}
          LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
         [...params, limit, (page - 1) * limit],
       );
@@ -200,7 +208,7 @@ const makeCrud = (cfg) => {
   const get = async (req, res) => {
     if (!isUuid(req.params.id)) return res.status(400).json({ message: 'ID tidak valid' });
     try {
-      const result = await pool.query(`SELECT * FROM ${table} WHERE id = $1 AND user_id = $2`, [
+      const result = await pool.query(`SELECT ${select} FROM ${from} WHERE id = $1 AND user_id = $2`, [
         req.params.id,
         req.user.id,
       ]);
@@ -223,6 +231,7 @@ const makeCrud = (cfg) => {
          VALUES ($1, ${marks.join(', ')}) RETURNING *`,
         [req.user.id, ...fields.map((f) => value[f.name])],
       );
+      if (after) await after(result.rows[0], req.user.id);
       return res
         .status(201)
         .json({ message: 'Data berhasil ditambahkan', data: toJson(result.rows[0]) });
@@ -245,6 +254,7 @@ const makeCrud = (cfg) => {
         [req.params.id, req.user.id, ...fields.map((f) => value[f.name])],
       );
       if (result.rows.length === 0) return notFound(res);
+      if (after) await after(result.rows[0], req.user.id);
       return res
         .status(200)
         .json({ message: 'Data berhasil diperbarui', data: toJson(result.rows[0]) });

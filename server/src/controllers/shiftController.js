@@ -9,8 +9,37 @@ const durationSeconds = (row) => {
   return Math.max(0, total - row.paused_total_seconds);
 };
 
+const PLATFORMS = ['gojek', 'grab', 'maxim', 'lainnya'];
+
+// Total transaksi per shift ikut pada GET (daftar dan detail) lewat JOIN LATERAL.
+const TOTALS_FROM = `shifts LEFT JOIN LATERAL (
+  SELECT COALESCE(SUM(amount) FILTER (WHERE type = 'income'), 0)::bigint AS income_gross,
+         COALESCE(SUM(ROUND(amount * commission_percent / 100.0))
+           FILTER (WHERE type = 'income'), 0)::bigint AS commission_total,
+         COALESCE(SUM(amount) FILTER (WHERE type = 'expense'), 0)::bigint AS expense_total,
+         (COUNT(*) FILTER (WHERE type = 'income'))::int AS order_count
+  FROM transactions WHERE shift_id = shifts.id) tx ON TRUE`;
+
+// Hanya ada pada GET; respons POST/PUT/pause/finish tidak membawanya.
+const totals = (row) => {
+  if (row.income_gross === undefined) return {};
+  const gross = Number(row.income_gross);
+  const commission = Number(row.commission_total);
+  const expense = Number(row.expense_total);
+  return {
+    income_gross: gross,
+    commission_total: commission,
+    income_net: gross - commission,
+    expense_total: expense,
+    profit: gross - commission - expense,
+    order_count: row.order_count,
+  };
+};
+
 const shifts = makeCrud({
   table: 'shifts',
+  from: TOTALS_FROM,
+  select: 'shifts.*, tx.income_gross, tx.commission_total, tx.expense_total, tx.order_count',
   order: 'started_at DESC',
   filters: ['vehicle_id'],
   range: 'started_at',
@@ -21,13 +50,20 @@ const shifts = makeCrud({
     { name: 'ended_at', type: 'ts' },
     { name: 'paused_at', type: 'ts' },
     { name: 'paused_total_seconds', type: 'int', def: 0, max: 604800 },
+    { name: 'start_odometer_km', type: 'int', max: 10000000 },
+    { name: 'active_platforms', type: 'list', values: PLATFORMS },
+    { name: 'start_capital', type: 'int', def: 0 },
     { name: 'notes', type: 'text', max: 500 },
   ],
   cross: (v) =>
     v.ended_at && v.started_at && v.ended_at < v.started_at
       ? 'ended_at tidak boleh sebelum started_at'
       : null,
-  extra: (row) => ({ is_active: !row.ended_at, duration_seconds: durationSeconds(row) }),
+  extra: (row) => ({
+    is_active: !row.ended_at,
+    duration_seconds: durationSeconds(row),
+    ...totals(row),
+  }),
 });
 
 // GET /shifts/active → shift yang sedang berjalan, atau { data: null }.

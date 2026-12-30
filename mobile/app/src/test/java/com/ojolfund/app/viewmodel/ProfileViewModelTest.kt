@@ -1,5 +1,7 @@
 package com.ojolfund.app.viewmodel
 
+import com.ojolfund.app.data.local.LocalSettings
+import com.ojolfund.app.data.local.LocalSettingsStore
 import com.ojolfund.app.data.local.StoredProfile
 import com.ojolfund.app.data.local.TokenStore
 import com.ojolfund.app.data.remote.AuthApiService
@@ -9,6 +11,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -40,7 +43,9 @@ class ProfileViewModelTest {
     fun profileFollowsStoredAccountAndClearsOnLogout() = runTest(dispatcher) {
         val tokenStore = mockk<TokenStore>()
         every { tokenStore.profileFlow } returns stored
-        val vm = ProfileViewModel(AuthRepository(mockk<AuthApiService>(), tokenStore))
+        val settingsStore = mockk<LocalSettingsStore>()
+        every { settingsStore.flow } returns flowOf(LocalSettings())
+        val vm = ProfileViewModel(AuthRepository(mockk<AuthApiService>(), tokenStore), settingsStore)
         advanceUntilIdle()
         assertNull(vm.profile.value)
 

@@ -40,3 +40,17 @@ object AuthValidator {
         else -> null
     }
 }
+
+enum class PasswordStrength { WEAK, FAIR, STRONG }
+
+private const val STRONG_LENGTH = 12
+
+/** Perkiraan kasar untuk indikator di layar Ganti Kata Sandi, bukan pengganti aturan server. */
+fun passwordStrength(password: String): PasswordStrength {
+    val mixed = password.any { it.isLetter() } && password.any { it.isDigit() }
+    return when {
+        password.length < AuthValidator.MIN_PASSWORD_LENGTH || !mixed -> PasswordStrength.WEAK
+        password.length >= STRONG_LENGTH || password.any { !it.isLetterOrDigit() } -> PasswordStrength.STRONG
+        else -> PasswordStrength.FAIR
+    }
+}

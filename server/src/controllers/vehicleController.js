@@ -1,3 +1,4 @@
+const pool = require('../config/db');
 const { makeCrud } = require('../utils/resource');
 const { PAYMENT_METHODS } = require('../utils/transactionValidation');
 
@@ -11,7 +12,20 @@ const vehicles = makeCrud({
     { name: 'plate', type: 'text', max: 20 },
     { name: 'odometer_km', type: 'int', def: 0, max: 10000000 },
     { name: 'standard_km_per_l', type: 'num', min: 0.1, max: 100 },
+    { name: 'manufacture_year', type: 'int', min: 1980, max: 2100 },
+    { name: 'main_fuel', type: 'enum', values: FUEL_TYPES },
+    { name: 'tank_capacity_l', type: 'num', min: 0.1, max: 100 },
+    { name: 'is_primary', type: 'bool', def: false },
   ],
+  // Hanya satu motor utama per user. shortcut: dua langkah tanpa transaksi, kegagalan di tengah
+  // paling buruk meninggalkan dua motor utama; upgrade ke satu statement CTE bila perlu.
+  after: async (row, userId) => {
+    if (!row.is_primary) return;
+    await pool.query(
+      'UPDATE vehicles SET is_primary = FALSE WHERE user_id = $1 AND id <> $2 AND is_primary',
+      [userId, row.id],
+    );
+  },
 });
 
 const serviceReminders = makeCrud({
@@ -21,6 +35,8 @@ const serviceReminders = makeCrud({
   fields: [
     { name: 'vehicle_id', type: 'ref', table: 'vehicles', required: true },
     { name: 'name', type: 'text', required: true, max: 100 },
+    { name: 'component', type: 'text', max: 100 },
+    { name: 'estimated_cost', type: 'int' },
     { name: 'interval_km', type: 'int', min: 1, max: 1000000 },
     { name: 'last_service_km', type: 'int', max: 10000000 },
     { name: 'due_date', type: 'date' },
@@ -31,7 +47,7 @@ const serviceReminders = makeCrud({
 const fuelLogs = makeCrud({
   table: 'fuel_logs',
   order: 'filled_at DESC, created_at DESC',
-  filters: ['vehicle_id'],
+  filters: ['vehicle_id', 'transaction_id'],
   range: 'filled_at',
   fields: [
     { name: 'vehicle_id', type: 'ref', table: 'vehicles' },

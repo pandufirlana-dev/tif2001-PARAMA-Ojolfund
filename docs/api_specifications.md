@@ -118,11 +118,36 @@ Butuh header `Authorization: Bearer <token>`.
 ```json
 {
   "message": "Token valid",
-  "user": { "id": "uuid", "role": "user", "iat": 1766000000, "exp": 1766086400 }
+  "user": {
+    "id": "uuid", "name": "Andi Driver", "email": "andi@example.com", "role": "user",
+    "phone": "081234567890", "area_narik": "Kediri Kota", "avatar_url": "https://...",
+    "created_at": "2026-12-26T19:29:51.478Z"
+  }
 }
 ```
 
-Galat: `401` dengan pesan `Token tidak ditemukan` atau `Token tidak valid` (lihat bagian 4).
+`phone`, `area_narik`, dan `avatar_url` bernilai `null` bila belum diisi. Data dibaca dari tabel `users`, bukan dari isi token.
+
+Galat: `401` dengan pesan `Token tidak ditemukan` atau `Token tidak valid` (lihat bagian 4); `401 Akun tidak ditemukan, silakan login ulang` bila akunnya sudah dihapus.
+
+## 3b. Ubah profil: `PUT /auth/me`
+
+Butuh `Authorization`. Perubahan **sebagian**: hanya kunci yang dikirim yang diubah; kunci yang tidak dikirim dibiarkan; nilai kosong (`""` atau `null`) mengosongkan kolom opsional. Email tidak dapat diubah.
+
+| Field | Aturan |
+| ----- | ------ |
+| `name` | maks 100 karakter, tidak boleh kosong bila dikirim |
+| `phone` | 8 sampai 15 digit, boleh diawali `+` |
+| `area_narik` | maks 100 karakter |
+| `avatar_url` | tautan `https://`, maks 500 karakter |
+
+`200 { message: "Profil diperbarui", user: { ...seperti GET /auth/me } }`. Galat `400` (aturan di atas, atau `Tidak ada data yang diubah`), `401`.
+
+## 3c. Ganti kata sandi: `PUT /auth/password`
+
+Butuh `Authorization`. Body `{ "current_password": "...", "new_password": "..." }`. Kata sandi baru 8 sampai 72 byte dan harus berbeda dari yang lama.
+
+`200 { message: "Kata sandi diperbarui" }`. Kata sandi lama yang salah menghasilkan **`400 "Kata sandi lama salah"`** (bukan 401, supaya klien tidak mengira sesi berakhir). Token yang sudah terbit tetap berlaku sampai kedaluwarsa (24 jam). Endpoint ini ikut batas laju bagian 4a.
 
 > `GET /debug-sentry` hanya ada di luar production dan sengaja tidak menjadi bagian kontrak.
 
@@ -439,6 +464,10 @@ Validasi gagal `400 { message }`, ID bukan UUID `400 "ID tidak valid"`. Setiap r
 | `plate` | string | opsional, maks 20 |
 | `odometer_km` | integer | bawaan 0, 0 s.d. 10.000.000 |
 | `standard_km_per_l` | number | opsional, 0,1 s.d. 100 |
+| `manufacture_year` | integer | opsional, 1980 s.d. 2100 |
+| `main_fuel` | string | opsional: `pertalite`, `pertamax`, `shell_super`, `lainnya` |
+| `tank_capacity_l` | number | opsional, 0,1 s.d. 100 (liter) |
+| `is_primary` | boolean | bawaan false; bila true, motor lain milik user ini otomatis menjadi false |
 
 ## 16. Pengingat servis: `/service-reminders`
 
@@ -448,6 +477,8 @@ Filter: `vehicle_id`. Urut: jatuh tempo terdekat.
 | ----- | ---- | ------ |
 | `vehicle_id` | UUID | wajib, kendaraan milik sendiri |
 | `name` | string | wajib, maks 100 (mis. "Oli Mesin MPX2") |
+| `component` | string | opsional, maks 100 (mis. "Roller") |
+| `estimated_cost` | integer | opsional, estimasi biaya rupiah |
 | `interval_km` | integer | opsional, 1 s.d. 1.000.000 |
 | `last_service_km` | integer | opsional |
 | `due_date` | date | opsional |
@@ -455,7 +486,7 @@ Filter: `vehicle_id`. Urut: jatuh tempo terdekat.
 
 ## 17. Catatan BBM: `/fuel-logs`
 
-Filter: `vehicle_id`, `date_from`, `date_to` (hari WIB). Urut: terbaru. Server tidak membuat transaksi otomatis; aplikasi boleh mengirim `transaction_id` dari transaksi `bbm` yang ia buat sendiri.
+Filter: `vehicle_id`, `transaction_id`, `date_from`, `date_to` (hari WIB). Urut: terbaru. Server tidak membuat transaksi otomatis; aplikasi boleh mengirim `transaction_id` dari transaksi `bbm` yang ia buat sendiri.
 
 | Field | Tipe | Aturan |
 | ----- | ---- | ------ |
@@ -482,9 +513,12 @@ Filter: `vehicle_id`, `date_from`, `date_to`. Satu driver hanya boleh punya **sa
 | `ended_at` | ISO 8601 | opsional, tidak boleh sebelum `started_at` |
 | `paused_at` | ISO 8601 | opsional |
 | `paused_total_seconds` | integer | bawaan 0 |
+| `start_odometer_km` | integer | opsional, odometer awal |
+| `active_platforms` | array | opsional, isi dari `gojek`, `grab`, `maxim`, `lainnya` |
+| `start_capital` | integer | bawaan 0, modal awal rupiah |
 | `notes` | string | opsional |
 
-Respons menambah `is_active` dan `duration_seconds` (durasi bersih tanpa jeda).
+Respons menambah `is_active` dan `duration_seconds` (durasi bersih tanpa jeda). Pada `GET /shifts` dan `GET /shifts/:id` ikut `income_gross`, `commission_total`, `income_net`, `expense_total`, `profit`, dan `order_count` (dihitung dari transaksi yang membawa `shift_id` shift itu). Respons POST, PUT, `pause`, `resume`, dan `finish` tidak memuatnya.
 
 Rute khusus (jam server jadi acuan; sebaiknya dipakai daripada PUT):
 
@@ -499,13 +533,13 @@ Transaksi (bagian 9) kini menerima `shift_id` (opsional, shift milik sendiri) da
 
 ## 19. Rencana: `GET /plan`, `PUT /plan`
 
-`PUT` body `{ "monthly_target": 6000000, "emergency_target": 3000000 }` (integer >= 0, bawaan 0), `200 { message, data }`. `GET` mengembalikan `{ data: { monthly_target, emergency_target, updated_at } }` (nol bila belum pernah disimpan).
+`PUT` body `{ "monthly_target": 6000000, "emergency_target": 3000000, "daily_target": 250000, "emergency_percent": 10 }` (integer >= 0, bawaan 0; `emergency_percent` 0 s.d. 100), `200 { message, data }`. `GET` mengembalikan `{ data: { monthly_target, emergency_target, daily_target, emergency_percent, updated_at } }` (nol bila belum pernah disimpan).
 
 ## 20. Amplop dan tagihan: `/envelopes`, `/bills`
 
-`/envelopes`: `title` (wajib, maks 100), `amount` (wajib, anggaran), `spent` (bawaan 0), `notes`.
+`/envelopes`: `title` (wajib, maks 100), `amount` (wajib, anggaran), `spent` (bawaan 0), `icon` (opsional, maks 30, nama ikon), `opening_balance` (saldo awal, bawaan 0), `auto_save` (boolean, sisih otomatis, bawaan false), `notes`.
 
-`/bills` (cicilan/leasing dan tagihan; filter `kind`, `paid`): `kind` (`leasing` atau `bill`, bawaan `bill`), `name` (wajib), `amount` (wajib, >= 1), `due_date` (opsional), `paid` (boolean, bawaan false). Urut: belum lunas dulu, jatuh tempo terdekat.
+`/bills` (cicilan/leasing dan tagihan; filter `kind`, `paid`): `kind` (`leasing` atau `bill`, bawaan `bill`), `name` (wajib), `amount` (wajib, >= 1), `due_date` (opsional), `paid` (boolean, bawaan false), `remaining_tenor` (opsional, sisa tenor dalam bulan, 0 s.d. 600), `remind_days_before` (pengingat berapa hari sebelum jatuh tempo, bawaan 3, 0 s.d. 30). Server hanya menyimpan nilainya; notifikasi H-3 dijadwalkan aplikasi. Urut: belum lunas dulu, jatuh tempo terdekat.
 
 ## 21. Dana darurat: `GET /savings`, `POST /savings`
 

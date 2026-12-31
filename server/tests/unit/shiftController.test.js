@@ -89,3 +89,39 @@ describe('transaksi dengan shift_id', () => {
     expect(pool.query.mock.calls[1][1]).toContain(SID);
   });
 });
+
+describe('total transaksi per shift', () => {
+  test('GET menyertakan pendapatan dan laba; respons POST tidak', async () => {
+    const base = {
+      id: SID,
+      started_at: '2026-12-01T00:00:00Z',
+      ended_at: '2026-12-01T02:00:00Z',
+      paused_total_seconds: 0,
+    };
+    pool.query.mockResolvedValueOnce({
+      rows: [
+        {
+          ...base,
+          income_gross: '100000',
+          commission_total: '20000',
+          expense_total: '15000',
+          order_count: 4,
+        },
+      ],
+    });
+    const res = createRes();
+    await shifts.get(req({ params: { id: SID } }), res);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({
+      income_gross: 100000,
+      income_net: 80000,
+      expense_total: 15000,
+      profit: 65000,
+      order_count: 4,
+    });
+
+    pool.query.mockResolvedValueOnce({ rows: [base] });
+    const created = createRes();
+    await shifts.create(req(), created);
+    expect(created.json.mock.calls[0][0].data.profit).toBeUndefined();
+  });
+});

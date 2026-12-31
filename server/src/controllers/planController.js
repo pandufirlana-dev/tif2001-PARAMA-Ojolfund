@@ -9,6 +9,9 @@ const envelopes = makeCrud({
     { name: 'title', type: 'text', required: true, max: 100 },
     { name: 'amount', type: 'int', required: true },
     { name: 'spent', type: 'int', def: 0 },
+    { name: 'icon', type: 'text', max: 30 },
+    { name: 'opening_balance', type: 'int', def: 0 },
+    { name: 'auto_save', type: 'bool', def: false },
     { name: 'notes', type: 'text', max: 500 },
   ],
 });
@@ -23,23 +26,35 @@ const bills = makeCrud({
     { name: 'amount', type: 'int', min: 1, required: true },
     { name: 'due_date', type: 'date' },
     { name: 'paid', type: 'bool', def: false },
+    { name: 'remaining_tenor', type: 'int', max: 600 },
+    { name: 'remind_days_before', type: 'int', def: 3, max: 30 },
   ],
 });
 
 const PLAN_FIELDS = [
   { name: 'monthly_target', type: 'int', def: 0 },
   { name: 'emergency_target', type: 'int', def: 0 },
+  { name: 'daily_target', type: 'int', def: 0 },
+  { name: 'emergency_percent', type: 'int', def: 0, max: 100 },
 ];
 
 // GET /plan → target bulanan & dana darurat (nol bila belum pernah diisi).
 const getPlan = async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM plans WHERE user_id = $1', [req.user.id]);
-    const row = result.rows[0] || { monthly_target: 0, emergency_target: 0, updated_at: null };
+    const row = result.rows[0] || {
+      monthly_target: 0,
+      emergency_target: 0,
+      daily_target: 0,
+      emergency_percent: 0,
+      updated_at: null,
+    };
     return res.status(200).json({
       data: {
         monthly_target: row.monthly_target,
         emergency_target: row.emergency_target,
+        daily_target: row.daily_target,
+        emergency_percent: row.emergency_percent,
         updated_at: row.updated_at,
       },
     });
@@ -54,12 +69,21 @@ const putPlan = async (req, res) => {
   if (error) return res.status(400).json({ message: error });
   try {
     const result = await pool.query(
-      `INSERT INTO plans (user_id, monthly_target, emergency_target) VALUES ($1, $2, $3)
+      `INSERT INTO plans (user_id, monthly_target, emergency_target, daily_target, emergency_percent)
+       VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (user_id) DO UPDATE
          SET monthly_target = EXCLUDED.monthly_target,
-             emergency_target = EXCLUDED.emergency_target, updated_at = NOW()
-       RETURNING monthly_target, emergency_target, updated_at`,
-      [req.user.id, value.monthly_target, value.emergency_target],
+             emergency_target = EXCLUDED.emergency_target,
+             daily_target = EXCLUDED.daily_target,
+             emergency_percent = EXCLUDED.emergency_percent, updated_at = NOW()
+       RETURNING monthly_target, emergency_target, daily_target, emergency_percent, updated_at`,
+      [
+        req.user.id,
+        value.monthly_target,
+        value.emergency_target,
+        value.daily_target,
+        value.emergency_percent,
+      ],
     );
     return res.status(200).json({ message: 'Rencana disimpan', data: result.rows[0] });
   } catch (err) {

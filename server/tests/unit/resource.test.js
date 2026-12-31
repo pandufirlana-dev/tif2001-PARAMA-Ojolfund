@@ -123,3 +123,28 @@ describe('catatan BBM', () => {
     expect(list.status).toHaveBeenCalledWith(400);
   });
 });
+
+describe('kolom tambahan', () => {
+  test('list daftar platform: duplikat dibuang, nilai asing ditolak', () => {
+    const fields = [{ name: 'p', type: 'list', values: ['gojek', 'grab'] }];
+    expect(validateBody(fields, { p: ['grab', 'grab'] }).value.p).toEqual(['grab']);
+    expect(validateBody(fields, { p: ['ojek'] }).error).toBe('p harus daftar dari: gojek, grab');
+    expect(validateBody(fields, { p: 'grab' }).error).toBeDefined();
+  });
+
+  test('motor utama baru mengosongkan flag pada motor lain milik user yang sama', async () => {
+    pool.query
+      .mockResolvedValueOnce({ rows: [{ id: VID, name: 'Vario', is_primary: true }] })
+      .mockResolvedValueOnce({ rows: [] });
+    const res = createRes();
+    await vehicles.create(req({ body: { name: 'Vario', is_primary: true } }), res);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(pool.query.mock.calls[1][1]).toEqual([UID, VID]);
+  });
+
+  test('motor biasa tidak memicu query tambahan', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ id: VID, name: 'Vario', is_primary: false }] });
+    await vehicles.create(req({ body: { name: 'Vario' } }), createRes());
+    expect(pool.query).toHaveBeenCalledTimes(1);
+  });
+});

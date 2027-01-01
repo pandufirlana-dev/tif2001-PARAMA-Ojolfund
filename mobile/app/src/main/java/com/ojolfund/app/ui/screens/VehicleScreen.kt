@@ -17,10 +17,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.AddAlert
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HealthAndSafety
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.LocalGasStation
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.TrendingUp
 import androidx.compose.material.icons.filled.TwoWheeler
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,33 +40,42 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ojolfund.app.data.ServiceLevel
-import com.ojolfund.app.data.formatDecimal
+import com.ojolfund.app.data.averageKmPerL
+import com.ojolfund.app.data.efficiencyBadge
+import com.ojolfund.app.data.formatKmPerL
 import com.ojolfund.app.data.formatNumber
 import com.ojolfund.app.data.formatRupiah
+import com.ojolfund.app.data.fuelCostPerKm
+import com.ojolfund.app.data.fuelEfficiencies
+import com.ojolfund.app.data.fuelLabel
+import com.ojolfund.app.data.fuelMonthTotal
+import com.ojolfund.app.data.monthLabel
 import com.ojolfund.app.data.parseIsoMillis
 import com.ojolfund.app.data.remote.dto.FuelLogDto
 import com.ojolfund.app.data.remote.dto.ReminderDto
 import com.ojolfund.app.data.remote.dto.VehicleDto
+import com.ojolfund.app.data.serviceLimitLabel
+import com.ojolfund.app.data.serviceProgress
 import com.ojolfund.app.data.serviceStatus
+import com.ojolfund.app.data.shortDateLabel
 import com.ojolfund.app.data.wibDateParam
-import com.ojolfund.app.ui.components.AnimatedEmptyState
+import com.ojolfund.app.data.wibMonthKey
+import com.ojolfund.app.ui.components.EmptyCard
 import com.ojolfund.app.ui.components.ErrorState
-import com.ojolfund.app.ui.components.FormDialog
 import com.ojolfund.app.ui.components.IconBox
 import com.ojolfund.app.ui.components.OjolCard
 import com.ojolfund.app.ui.components.OjolRefreshBox
-import com.ojolfund.app.ui.components.OjolTextField
 import com.ojolfund.app.ui.components.PageHeader
 import com.ojolfund.app.ui.components.Pill
-import com.ojolfund.app.ui.components.PrimaryButton
-import com.ojolfund.app.ui.components.SectionHeader
+import com.ojolfund.app.ui.components.ProgressLine
 import com.ojolfund.app.ui.components.ShimmerBox
 import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.theme.OjolColors
@@ -67,18 +83,22 @@ import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.viewmodel.SaveResult
 import com.ojolfund.app.viewmodel.VehicleViewModel
 
-private val DATE_FORMAT = Regex("""\d{4}-\d{2}-\d{2}""")
-private const val MAX_KM_DIGITS = 7
-private const val MIN_KM_PER_L = 0.1
-private const val MAX_KM_PER_L = 100.0
+private const val SHORT_HISTORY = 2
 
-/** Kendaraan pengguna: data motor, pengingat servis, dan riwayat BBM, semuanya dari API. */
+/** Tab Kendaraan: kartu motor utama, odometer, efisiensi BBM, riwayat isi bensin, dan kesehatan servis. */
 @Composable
-fun VehicleScreen(vm: VehicleViewModel, onAddFuel: () -> Unit, onProfile: () -> Unit) {
+fun VehicleScreen(
+    vm: VehicleViewModel,
+    onAddFuel: () -> Unit,
+    onEditVehicle: (String?) -> Unit,
+    onVehicleList: () -> Unit,
+    onAddReminder: () -> Unit,
+    onProfile: () -> Unit
+) {
     val context = LocalContext.current
     val state by vm.state.collectAsState()
-    var vehicleForm by remember { mutableStateOf(false) }
-    var reminderForm by remember { mutableStateOf(false) }
+    var odometerDialog by remember { mutableStateOf(false) }
+    var showAllFuel by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { vm.load() }
 
     val report: (SaveResult) -> Unit = { result ->
@@ -107,70 +127,66 @@ fun VehicleScreen(vm: VehicleViewModel, onAddFuel: () -> Unit, onProfile: () -> 
                     }
                     state.error != null && vehicle == null ->
                         ErrorState(message = state.error.orEmpty(), onRetry = vm::load)
-                    vehicle == null -> {
-                        AnimatedEmptyState(
-                            icon = Icons.Filled.TwoWheeler,
-                            title = "Belum ada kendaraan",
-                            subtitle = "Daftarkan motormu untuk mencatat BBM dan jadwal servis"
-                        )
-                        PrimaryButton(
-                            text = "Tambah Kendaraan",
-                            leadingIcon = Icons.Filled.Add,
-                            onClick = { vehicleForm = true }
-                        )
-                    }
+                    vehicle == null -> EmptyCard(
+                        icon = Icons.Filled.TwoWheeler,
+                        title = "Belum Ada Motor Terdaftar",
+                        subtitle = "Daftarkan motor yang kamu pakai narik untuk memantau odometer, " +
+                            "keiritan BBM, dan pengingat ganti oli tepat waktu.",
+                        primaryText = "Tambah Kendaraan Pertama",
+                        primaryIcon = Icons.Filled.Add,
+                        onPrimary = { onEditVehicle(null) }
+                    )
                     else -> {
                         state.error?.let { ErrorState(message = it, onRetry = vm::load) }
-                        VehicleCard(vehicle, onEdit = { vehicleForm = true }, onAddFuel = onAddFuel)
-                        SectionHeader(
-                            "Jadwal Servis",
-                            action = "Tambah",
-                            onAction = { reminderForm = true }
+                        VehicleCard(
+                            vehicle = vehicle,
+                            count = state.vehicles.size,
+                            onEdit = { onEditVehicle(vehicle.id) },
+                            onList = onVehicleList,
+                            onUpdateOdometer = { odometerDialog = true }
                         )
-                        ReminderList(
+                        EfficiencyCard(vehicle, state.fuelLogs)
+                        FuelCta(onAddFuel)
+                        FuelHistoryCard(
+                            logs = state.fuelLogs,
+                            showAll = showAllFuel,
+                            onToggle = { showAllFuel = !showAllFuel }
+                        )
+                        ServiceCard(
                             reminders = state.reminders,
                             odometerKm = vehicle.odometerKm,
+                            onAdd = onAddReminder,
                             onDelete = { vm.deleteReminder(it, report) }
                         )
-                        SectionHeader("Riwayat BBM")
-                        FuelHistory(state.fuelLogs)
+                        Spacer(Modifier.height(8.dp))
                     }
                 }
             }
         }
     }
 
-    if (vehicleForm) {
-        VehicleFormDialog(
-            current = vehicle,
-            saving = state.saving,
-            onDismiss = { vehicleForm = false },
-            onSave = { name, plate, odo, kmPerL ->
-                vm.saveVehicle(name, plate, odo, kmPerL) {
-                    report(it)
-                    if (it is SaveResult.Success) vehicleForm = false
-                }
-            }
-        )
-    }
-    if (reminderForm) {
-        ReminderFormDialog(
-            saving = state.saving,
-            onDismiss = { reminderForm = false },
-            onSave = { name, interval, last, due ->
-                vm.addReminder(name, interval, last, due) {
-                    report(it)
-                    if (it is SaveResult.Success) reminderForm = false
-                }
+    if (odometerDialog && vehicle != null) {
+        OdometerDialog(
+            current = vehicle.odometerKm,
+            onDismiss = { odometerDialog = false },
+            onConfirm = { km ->
+                odometerDialog = false
+                vm.updateOdometer(vehicle, km, report)
             }
         )
     }
 }
 
 @Composable
-private fun VehicleCard(vehicle: VehicleDto, onEdit: () -> Unit, onAddFuel: () -> Unit) {
+private fun VehicleCard(
+    vehicle: VehicleDto,
+    count: Int,
+    onEdit: () -> Unit,
+    onList: () -> Unit,
+    onUpdateOdometer: () -> Unit
+) {
     OjolCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), padding = 16.dp) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
             IconBox(
                 Icons.Filled.TwoWheeler,
                 bg = OjolColors.Aqua,
@@ -186,6 +202,9 @@ private fun VehicleCard(vehicle: VehicleDto, onEdit: () -> Unit, onAddFuel: () -
                     style = OjolText.TitleLg.copy(fontWeight = FontWeight.Bold),
                     color = OjolColors.TextPrimary
                 )
+                vehicle.manufactureYear?.let {
+                    Pill("$it", bg = OjolColors.GrayBox2, fg = OjolColors.TextVariant, textSize = 11.sp)
+                }
                 Text(vehicle.plate ?: "Tanpa plat", style = OjolText.BodyMd, color = OjolColors.TextVariant)
             }
             Row(
@@ -207,234 +226,484 @@ private fun VehicleCard(vehicle: VehicleDto, onEdit: () -> Unit, onAddFuel: () -
             }
         }
         Spacer(Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            InfoBox("Odometer", "${formatNumber(vehicle.odometerKm)} km", Modifier.weight(1f))
-            InfoBox(
-                "Standar",
-                vehicle.standardKmPerL?.let { "${formatDecimal(it, 1)} km/L" } ?: "-",
-                Modifier.weight(1f)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(OjolColors.GrayBox)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.Speed,
+                contentDescription = null,
+                tint = OjolColors.PrimaryDeep,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "ODOMETER SEKARANG",
+                    style = OjolText.LabelSm.copy(fontSize = 11.sp),
+                    color = OjolColors.TextPrimary
+                )
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        formatNumber(vehicle.odometerKm),
+                        style = OjolText.HeadlineMd.copy(fontWeight = FontWeight.Bold),
+                        color = OjolColors.TextPrimary
+                    )
+                    Text(" km", style = OjolText.BodyMd, color = OjolColors.TextVariant)
+                }
+            }
+            Pill(
+                "Perbarui",
+                bg = OjolColors.Card,
+                fg = OjolColors.PrimaryDeep,
+                dot = true,
+                modifier = Modifier.clickable(onClick = onUpdateOdometer)
             )
         }
-        Spacer(Modifier.height(12.dp))
-        PrimaryButton(text = "Catat BBM", leadingIcon = Icons.Filled.LocalGasStation, onClick = onAddFuel)
+        if (count > 1) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Lihat semua kendaraan ($count)",
+                style = OjolText.LabelMd,
+                color = OjolColors.Primary,
+                modifier = Modifier.clickable(onClick = onList)
+            )
+        } else {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Kelola kendaraan",
+                style = OjolText.LabelMd,
+                color = OjolColors.Primary,
+                modifier = Modifier.clickable(onClick = onList)
+            )
+        }
     }
 }
 
 @Composable
-private fun InfoBox(label: String, value: String, modifier: Modifier = Modifier) {
+private fun EfficiencyCard(vehicle: VehicleDto, logs: List<FuelLogDto>) {
+    val average = averageKmPerL(fuelEfficiencies(logs))
+    val costPerKm = fuelCostPerKm(logs.firstOrNull()?.pricePerLiter, average)
+    val now = System.currentTimeMillis()
+    val month = fuelMonthTotal(logs, wibMonthKey(now))
+    OjolCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), padding = 16.dp) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    Icons.Filled.HealthAndSafety,
+                    contentDescription = null,
+                    tint = OjolColors.Primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    "Efisiensi & Biaya BBM",
+                    style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+                    color = OjolColors.TextPrimary
+                )
+            }
+            if (average != null) {
+                Pill(
+                    efficiencyBadge(average, vehicle.standardKmPerL),
+                    bg = OjolColors.Aqua,
+                    fg = OjolColors.PrimaryDeep,
+                    icon = Icons.Filled.Verified,
+                    textSize = 11.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            EffBox(
+                label = "Rata-rata Konsumsi",
+                value = average?.let { formatKmPerL(it) } ?: "-",
+                unit = "km / L",
+                caption = vehicle.standardKmPerL?.let { "Standar ${formatKmPerL(it)} km/L" }
+                    ?: "Dari catatan BBM",
+                withTrend = average != null,
+                modifier = Modifier.weight(1f),
+                valueColor = OjolColors.Primary
+            )
+            EffBox(
+                label = "Beban Operasional",
+                value = costPerKm?.let { formatRupiah(it) } ?: "-",
+                unit = "/ km",
+                caption = "Dasar hitung profit bersih",
+                withTrend = false,
+                modifier = Modifier.weight(1f),
+                valueColor = OjolColors.TextPrimary
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(OjolColors.GrayBox)
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconBox(
+                Icons.Filled.LocalGasStation,
+                bg = OjolColors.Card,
+                tint = OjolColors.PrimaryDeep,
+                size = 40.dp,
+                radius = 20.dp
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Total BBM ${monthLabel(now)}",
+                    style = OjolText.LabelSm.copy(fontSize = 11.sp),
+                    color = OjolColors.TextPrimary
+                )
+                Text(
+                    "${formatKmPerL(month.liters)} Liter • ${vehicle.mainFuel.fuelLabel()}",
+                    style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+                    color = OjolColors.TextPrimary
+                )
+            }
+            Text(
+                formatRupiah(month.amount),
+                style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+                color = OjolColors.TextPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun EffBox(
+    label: String,
+    value: String,
+    unit: String,
+    caption: String,
+    withTrend: Boolean,
+    valueColor: Color,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(OjolColors.GrayBox)
             .padding(12.dp)
     ) {
-        Text(label, style = OjolText.LabelMd, color = OjolColors.TextVariant)
-        Text(value, style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold), color = OjolColors.TextPrimary)
+        Text(label, style = OjolText.BodyMd, color = OjolColors.TextVariant, maxLines = 1)
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(value, style = OjolText.Display.copy(fontSize = 28.sp), color = valueColor, maxLines = 1)
+            Spacer(Modifier.width(4.dp))
+            Text(
+                unit,
+                style = OjolText.BodyMd,
+                color = OjolColors.TextVariant,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (withTrend) {
+                Icon(
+                    Icons.Filled.TrendingUp,
+                    contentDescription = null,
+                    tint = OjolColors.PrimaryDeep,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                caption,
+                style = OjolText.LabelSm.copy(fontSize = 11.sp),
+                color = if (withTrend) OjolColors.PrimaryDeep else OjolColors.TextVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
 @Composable
-private fun ReminderList(reminders: List<ReminderDto>, odometerKm: Long, onDelete: (String) -> Unit) {
-    val today = remember { wibDateParam(System.currentTimeMillis()) }
-    OjolCard(modifier = Modifier.fillMaxWidth(), padding = 0.dp) {
-        if (reminders.isEmpty()) {
+private fun FuelCta(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(OjolColors.Primary)
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconBox(
+            Icons.Filled.LocalGasStation,
+            bg = Color.White.copy(alpha = 0.18f),
+            tint = Color.White,
+            size = 42.dp,
+            radius = 12.dp,
+            iconSize = 24.dp
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
             Text(
-                "Belum ada jadwal servis. Tambahkan oli, ban, atau kampas rem.",
-                style = OjolText.BodyMd,
-                color = OjolColors.TextVariant,
-                modifier = Modifier.padding(16.dp)
+                "Catat Pengisian BBM Baru",
+                style = OjolText.TitleLg.copy(fontWeight = FontWeight.Bold),
+                color = Color.White
             )
+            Text("Hitung konsumsi km/L otomatis", style = OjolText.BodyMd, color = Color.White.copy(alpha = 0.9f))
         }
-        reminders.forEach { reminder ->
-            val status = serviceStatus(reminder, odometerKm, today)
-            val (bg, fg, label) = when (status.level) {
-                ServiceLevel.OVERDUE -> Triple(OjolColors.ExpenseBg, OjolColors.ExpenseText, "Lewat")
-                ServiceLevel.SOON -> Triple(OjolColors.WarningBg, OjolColors.MaximText, "Segera")
-                ServiceLevel.OK -> Triple(OjolColors.Aqua, OjolColors.PrimaryDeep, "Aman")
-                ServiceLevel.UNKNOWN -> Triple(OjolColors.GrayBox2, OjolColors.TextVariant, "-")
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(reminder.name, style = OjolText.TitleMd, color = OjolColors.TextPrimary)
-                    Text(status.detail, style = OjolText.BodySm, color = OjolColors.TextVariant)
-                }
-                Pill(label, bg = bg, fg = fg, textSize = 10.sp)
-                Spacer(Modifier.width(8.dp))
+        IconBox(
+            Icons.Filled.Add,
+            bg = Color.White.copy(alpha = 0.2f),
+            tint = Color.White,
+            size = 38.dp,
+            radius = 19.dp,
+            iconSize = 24.dp
+        )
+    }
+}
+
+@Composable
+private fun FuelHistoryCard(logs: List<FuelLogDto>, showAll: Boolean, onToggle: () -> Unit) {
+    val efficiencies = fuelEfficiencies(logs)
+    val visible = if (showAll) logs.indices.toList() else logs.indices.take(SHORT_HISTORY)
+    OjolCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), padding = 16.dp) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = "Hapus ${reminder.name}",
-                    tint = OjolColors.TextSecondary,
-                    modifier = Modifier.size(22.dp).clickable { onDelete(reminder.id) }
+                    Icons.Filled.History,
+                    contentDescription = null,
+                    tint = OjolColors.Primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    "Riwayat Isi Bensin",
+                    style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+                    color = OjolColors.TextPrimary
+                )
+            }
+            if (logs.size > SHORT_HISTORY) {
+                Text(
+                    if (showAll) "Ringkas" else "Lihat Semua",
+                    style = OjolText.LabelMd,
+                    color = OjolColors.Primary,
+                    modifier = Modifier.clickable(onClick = onToggle)
                 )
             }
         }
+        Spacer(Modifier.height(12.dp))
+        if (logs.isEmpty()) {
+            Text(
+                "Belum ada catatan BBM. Catat pengisian pertamamu untuk menghitung konsumsi.",
+                style = OjolText.BodyMd,
+                color = OjolColors.TextVariant
+            )
+        }
+        visible.forEach { i ->
+            FuelRow(logs[i], efficiencies[i])
+            Spacer(Modifier.height(12.dp))
+        }
     }
 }
 
 @Composable
-private fun FuelHistory(logs: List<FuelLogDto>) {
-    OjolCard(modifier = Modifier.fillMaxWidth(), padding = 0.dp) {
-        if (logs.isEmpty()) {
-            Text(
-                "Belum ada catatan BBM.",
-                style = OjolText.BodyMd,
-                color = OjolColors.TextVariant,
-                modifier = Modifier.padding(16.dp)
+private fun FuelRow(log: FuelLogDto, efficiency: Double?) {
+    val liters = log.liters?.let { "${formatKmPerL(it)} Liter" }.orEmpty()
+    val date = log.filledAt?.let { parseIsoMillis(it) }?.let { shortDateLabel(it) }.orEmpty()
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(OjolColors.Card)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            IconBox(
+                Icons.Filled.LocalGasStation,
+                bg = OjolColors.Aqua,
+                tint = OjolColors.PrimaryDeep,
+                size = 46.dp,
+                radius = 12.dp
             )
-        }
-        logs.forEach { log ->
-            val date = log.filledAt?.let { parseIsoMillis(it) }?.let { wibDateParam(it) }.orEmpty()
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        log.fuelType.replace('_', ' ').replaceFirstChar { it.uppercase() },
-                        style = OjolText.TitleMd,
-                        color = OjolColors.TextPrimary
-                    )
-                    Text(
-                        listOfNotNull(
-                            date.ifEmpty { null },
-                            log.liters?.let { "${formatDecimal(it, 2)} L" },
-                            log.odometerKm?.let { "${formatNumber(it)} km" }
-                        ).joinToString(" • "),
-                        style = OjolText.BodySm,
-                        color = OjolColors.TextVariant
-                    )
-                }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "${log.fuelType.fuelLabel()} $liters".trim(),
+                    style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+                    color = OjolColors.TextPrimary
+                )
+                Text(date, style = OjolText.BodyMd, color = OjolColors.TextVariant)
+            }
+            Column(horizontalAlignment = Alignment.End) {
                 Text(
                     formatRupiah(log.amount),
                     style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
-                    color = OjolColors.ExpenseText
+                    color = OjolColors.TextPrimary
+                )
+                log.odometerKm?.let {
+                    Text(
+                        "${formatNumber(it)} km",
+                        style = OjolText.LabelSm.copy(fontSize = 11.sp),
+                        color = OjolColors.TextVariant
+                    )
+                }
+            }
+        }
+        if (efficiency != null) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(OjolColors.GrayBox)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Efisiensi Trip Terakhir",
+                    style = OjolText.LabelSm.copy(fontSize = 11.sp),
+                    color = OjolColors.TextPrimary
+                )
+                Text("${formatKmPerL(efficiency)} km / Liter", style = OjolText.LabelLg, color = OjolColors.Primary)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServiceCard(reminders: List<ReminderDto>, odometerKm: Long, onAdd: () -> Unit, onDelete: (String) -> Unit) {
+    val today = wibDateParam(System.currentTimeMillis())
+    OjolCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), padding = 16.dp) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    Icons.Filled.Build,
+                    contentDescription = null,
+                    tint = OjolColors.Primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    "Kesehatan Motor & Servis",
+                    style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+                    color = OjolColors.TextPrimary
                 )
             }
+            Text("Berkala Ojol", style = OjolText.LabelMd, color = OjolColors.TextPrimary)
+        }
+        Spacer(Modifier.height(12.dp))
+        if (reminders.isEmpty()) {
+            Text(
+                "Belum ada pengingat servis. Tambahkan oli, CVT, kampas rem, atau ban.",
+                style = OjolText.BodyMd,
+                color = OjolColors.TextVariant
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        reminders.forEach { reminder ->
+            val status = serviceStatus(reminder, odometerKm, today)
+            val urgent = status.level == ServiceLevel.OVERDUE || status.level == ServiceLevel.SOON
+            val style = serviceVisual(reminder.component ?: reminder.name)
+            ServiceRow(
+                icon = style,
+                title = reminder.name,
+                subtitle = reminder.lastServiceKm?.let { "Terakhir di ${formatNumber(it)} km" }
+                    ?: reminder.component.orEmpty(),
+                badgeText = when (status.level) {
+                    ServiceLevel.OVERDUE -> "Lewat Jadwal"
+                    ServiceLevel.SOON -> "Segera Ganti"
+                    ServiceLevel.OK -> "Aman Terjadwal"
+                    ServiceLevel.UNKNOWN -> "Belum Terjadwal"
+                },
+                urgent = urgent,
+                progress = serviceProgress(reminder, odometerKm),
+                left = status.detail,
+                right = serviceLimitLabel(reminder),
+                onDelete = { onDelete(reminder.id) }
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(OjolColors.GrayBox2)
+                .clickable(onClick = onAdd),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Filled.AddAlert,
+                contentDescription = null,
+                tint = OjolColors.PrimaryDeep,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text("Tambah Pengingat Servis", style = OjolText.LabelLg, color = OjolColors.PrimaryDeep)
         }
     }
 }
 
 @Composable
-private fun VehicleFormDialog(
-    current: VehicleDto?,
-    saving: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (name: String, plate: String, odometer: Long, kmPerLiter: Double?) -> Unit
+private fun ServiceRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    badgeText: String,
+    urgent: Boolean,
+    progress: Float,
+    left: String,
+    right: String,
+    onDelete: () -> Unit
 ) {
-    var name by remember { mutableStateOf(current?.name.orEmpty()) }
-    var plate by remember { mutableStateOf(current?.plate.orEmpty()) }
-    var odometer by remember { mutableStateOf(current?.odometerKm?.toString().orEmpty()) }
-    var kmPerL by remember { mutableStateOf(current?.standardKmPerL?.let { formatDecimal(it, 1) }.orEmpty()) }
-    var nameError by remember { mutableStateOf<String?>(null) }
-    var kmError by remember { mutableStateOf<String?>(null) }
-
-    FormDialog(
-        title = if (current == null) "Tambah Kendaraan" else "Ubah Kendaraan",
-        confirmLabel = "Simpan",
-        saving = saving,
-        onDismiss = onDismiss,
-        onConfirm = {
-            val standard = kmPerL.replace(',', '.').toDoubleOrNull()
-            nameError = if (name.isBlank()) "Nama motor wajib diisi" else null
-            kmError = if (kmPerL.isNotBlank() && (standard == null || standard !in MIN_KM_PER_L..MAX_KM_PER_L)) {
-                "Isi angka 0,1 sampai 100"
-            } else {
-                null
+    val cardBg = if (urgent) OjolColors.ExpenseBg else OjolColors.GrayBox
+    val accent = if (urgent) OjolColors.ShiftRed else OjolColors.Primary
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(cardBg).padding(12.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            IconBox(
+                icon,
+                bg = if (urgent) OjolColors.ExpenseBg else OjolColors.Aqua,
+                tint = if (urgent) OjolColors.ShiftRed else OjolColors.PrimaryDeep,
+                size = 46.dp,
+                radius = 12.dp
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    style = OjolText.TitleMd.copy(fontWeight = FontWeight.Bold),
+                    color = OjolColors.TextPrimary
+                )
+                Text(subtitle, style = OjolText.BodyMd, color = OjolColors.TextVariant)
             }
-            if (nameError == null && kmError == null) {
-                onSave(name, plate, odometer.toLongOrNull() ?: 0L, standard)
-            }
+            Pill(
+                badgeText,
+                bg = if (urgent) OjolColors.ShiftRed else OjolColors.Aqua,
+                fg = if (urgent) Color.White else OjolColors.PrimaryDeep,
+                icon = if (urgent) Icons.Filled.Warning else null,
+                textSize = 11.sp
+            )
         }
-    ) {
-        OjolTextField(
-            label = "Merek dan tipe",
-            value = name,
-            onValueChange = { name = it.take(100) },
-            placeholder = "Honda Vario 160",
-            error = nameError,
-            capitalization = KeyboardCapitalization.Words
-        )
-        OjolTextField(
-            label = "Plat nomor (opsional)",
-            value = plate,
-            onValueChange = { plate = it.take(20).uppercase() },
-            placeholder = "B 1234 ABC",
-            capitalization = KeyboardCapitalization.Characters
-        )
-        OjolTextField(
-            label = "Odometer saat ini (km)",
-            value = odometer,
-            onValueChange = { odometer = it.filter(Char::isDigit).take(MAX_KM_DIGITS) },
-            keyboardType = KeyboardType.Number
-        )
-        OjolTextField(
-            label = "Standar km per liter (opsional)",
-            value = kmPerL,
-            onValueChange = { kmPerL = it.take(5) },
-            placeholder = "42",
-            error = kmError,
-            keyboardType = KeyboardType.Decimal
-        )
-    }
-}
-
-@Composable
-private fun ReminderFormDialog(
-    saving: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (name: String, intervalKm: Long?, lastServiceKm: Long?, dueDate: String?) -> Unit
-) {
-    var name by remember { mutableStateOf("") }
-    var interval by remember { mutableStateOf("") }
-    var last by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf("") }
-    var nameError by remember { mutableStateOf<String?>(null) }
-    var dueError by remember { mutableStateOf<String?>(null) }
-
-    FormDialog(
-        title = "Tambah Jadwal Servis",
-        confirmLabel = "Simpan",
-        saving = saving,
-        onDismiss = onDismiss,
-        onConfirm = {
-            nameError = if (name.isBlank()) "Nama servis wajib diisi" else null
-            dueError = if (due.isNotBlank() && !DATE_FORMAT.matches(due)) "Format tanggal: 2027-01-31" else null
-            if (nameError == null && dueError == null) {
-                onSave(name, interval.toLongOrNull(), last.toLongOrNull(), due.ifBlank { null })
-            }
+        Spacer(Modifier.height(10.dp))
+        ProgressLine(progress = progress, color = accent, track = OjolColors.GrayBox2, height = 8.dp)
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(
+                left,
+                style = OjolText.LabelSm.copy(fontSize = 11.sp),
+                color = if (urgent) OjolColors.ShiftRed else OjolColors.TextVariant
+            )
+            Text(right, style = OjolText.LabelSm.copy(fontSize = 11.sp), color = OjolColors.TextPrimary)
         }
-    ) {
-        OjolTextField(
-            label = "Nama servis",
-            value = name,
-            onValueChange = { name = it.take(100) },
-            placeholder = "Ganti oli mesin",
-            error = nameError,
-            capitalization = KeyboardCapitalization.Sentences
-        )
-        OjolTextField(
-            label = "Interval (km, opsional)",
-            value = interval,
-            onValueChange = { interval = it.filter(Char::isDigit).take(MAX_KM_DIGITS) },
-            placeholder = "2000",
-            keyboardType = KeyboardType.Number
-        )
-        OjolTextField(
-            label = "Servis terakhir di odometer (km, opsional)",
-            value = last,
-            onValueChange = { last = it.filter(Char::isDigit).take(MAX_KM_DIGITS) },
-            keyboardType = KeyboardType.Number
-        )
-        OjolTextField(
-            label = "Jatuh tempo (opsional)",
-            value = due,
-            onValueChange = { due = it.take(10) },
-            placeholder = "2027-01-31",
-            error = dueError,
-            keyboardType = KeyboardType.Number
+        Text(
+            "Hapus",
+            style = OjolText.LabelSm.copy(fontSize = 11.sp),
+            color = OjolColors.TextSecondary,
+            modifier = Modifier.padding(top = 6.dp).clickable(onClick = onDelete)
         )
     }
 }

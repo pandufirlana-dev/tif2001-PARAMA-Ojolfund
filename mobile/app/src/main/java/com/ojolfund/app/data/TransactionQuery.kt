@@ -19,7 +19,8 @@ data class ListQuery(
     val type: TypeFilter = TypeFilter.ALL,
     val category: TagKind? = null,
     val page: Int = 1,
-    val limit: Int = TRANSACTION_PAGE_SIZE
+    val limit: Int = TRANSACTION_PAGE_SIZE,
+    val shiftId: String? = null
 )
 
 /** Satu halaman hasil dari server beserta info paginasinya. */

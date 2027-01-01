@@ -83,6 +83,9 @@ class LedgerViewModel(private val repository: TransactionRepository) : ViewModel
     /** Jumlah order (pemasukan) yang tercatat hari ini. */
     val tripsToday: StateFlow<Int> = _tripsToday.asStateFlow()
 
+    /** Id shift yang sedang berjalan; transaksi baru otomatis ditautkan ke shift ini. Diisi oleh layar utama. */
+    var activeShiftId: String? = null
+
     private val _saving = MutableStateFlow(false)
     val saving: StateFlow<Boolean> = _saving.asStateFlow()
 
@@ -173,7 +176,7 @@ class LedgerViewModel(private val repository: TransactionRepository) : ViewModel
 
     /** Tambah transaksi; bila ada [receipt], foto diunggah setelah transaksi tersimpan. */
     fun create(input: TransactionInput, receipt: ReceiptFile? = null, onResult: (SaveResult) -> Unit = {}) {
-        save(receipt, onResult) { repository.create(input) }
+        save(receipt, onResult) { repository.create(input.copy(shiftId = input.shiftId ?: activeShiftId)) }
     }
 
     /** Ubah transaksi [id]; bila ada [receipt], foto baru menggantikan foto lama. */

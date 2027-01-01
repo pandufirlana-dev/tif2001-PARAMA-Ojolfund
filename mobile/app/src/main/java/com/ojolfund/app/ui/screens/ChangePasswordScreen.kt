@@ -40,18 +40,20 @@ import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.validation.AuthValidator
 import com.ojolfund.app.validation.PasswordStrength
 import com.ojolfund.app.validation.passwordStrength
+import com.ojolfund.app.viewmodel.ProfileViewModel
 
 /**
- * Layar Ganti Kata Sandi. Backend belum punya endpoint ganti kata sandi, jadi setelah validasi lolos
- * pengguna diberi tahu terus terang bahwa perubahan belum dikirim. Sambungkan ke API saat endpoint-nya ada.
+ * Layar Ganti Kata Sandi (`PUT /auth/password`). Sandi lama yang salah dibalas 400 dengan pesan dari server,
+ * jadi sesi tidak terputus.
  */
 @Composable
-fun ChangePasswordScreen(onBack: () -> Unit) {
+fun ChangePasswordScreen(vm: ProfileViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     var current by remember { mutableStateOf("") }
     var next by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var submitted by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
 
     val currentError = if (submitted) AuthValidator.validateLoginPassword(current) else null
     val nextError = if (submitted) AuthValidator.validateNewPassword(next) else null
@@ -113,14 +115,20 @@ fun ChangePasswordScreen(onBack: () -> Unit) {
         }
         Column(Modifier.background(OjolColors.Card).padding(16.dp)) {
             PrimaryButton(
-                text = "Perbarui Kata Sandi",
+                text = if (saving) "Memperbarui…" else "Perbarui Kata Sandi",
+                enabled = !saving,
                 onClick = {
                     submitted = true
                     val valid = AuthValidator.validateLoginPassword(current) == null &&
                         AuthValidator.validateNewPassword(next) == null &&
                         AuthValidator.validateConfirmPassword(next, confirm) == null
                     if (valid) {
-                        context.toast("Belum tersambung ke server: endpoint ganti kata sandi belum tersedia.")
+                        saving = true
+                        vm.changePassword(current, next) { error ->
+                            saving = false
+                            context.toast(error ?: "Kata sandi diperbarui")
+                            if (error == null) onBack()
+                        }
                     }
                 }
             )

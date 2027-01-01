@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Pengaturan yang belum punya kolom di backend, jadi hanya disimpan di HP ini (nomor WhatsApp, area narik, foto,
- * platform, komisi, target harian, penanda onboarding). Pindahkan ke server bila backend sudah menyediakannya.
+ * Pengaturan di HP ini. Nomor WhatsApp dan area hanyalah salinan dari server (`/auth/me`); foto, platform,
+ * komisi, target harian, dan penanda onboarding belum punya kolom di backend.
  */
 data class LocalSettings(
     val phone: String = "",

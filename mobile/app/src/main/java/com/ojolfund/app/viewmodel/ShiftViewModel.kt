@@ -7,10 +7,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ojolfund.app.OjolFundApplication
+import com.ojolfund.app.data.ListQuery
+import com.ojolfund.app.data.Transaction
+import com.ojolfund.app.data.remote.dto.ShiftBody
 import com.ojolfund.app.data.remote.dto.ShiftDto
 import com.ojolfund.app.data.repository.ApiResult
 import com.ojolfund.app.data.repository.FleetRepository
 import com.ojolfund.app.data.repository.ShiftAction
+import com.ojolfund.app.data.repository.TransactionRepository
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +28,12 @@ data class ShiftUiState(
     val loading: Boolean = true,
     val error: String? = null,
     val active: ShiftDto? = null,
+    /** `/shifts/active` tidak membawa total, jadi diambil dari item daftar dengan id yang sama. */
+    val activeTotals: ShiftDto? = null,
     val history: List<ShiftDto> = emptyList(),
+    /** Transaksi milik shift yang dibuka di layar detail. */
+    val detailTransactions: List<Transaction> = emptyList(),
+    val detailLoading: Boolean = false,
     val busy: Boolean = false,
     val syncedAt: Long = 0L
 ) {
@@ -43,6 +52,7 @@ data class ShiftUiState(
 
 class ShiftViewModel(
     private val repository: FleetRepository,
+    private val transactions: TransactionRepository,
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) : ViewModel() {
 
@@ -62,12 +72,14 @@ class ShiftViewModel(
                 _state.update { it.copy(loading = false, error = failure.message) }
             } else {
                 val current = active.dataOrNull()
-                val past = history.dataOrNull().orEmpty().filter { !it.isActive }
+                val listed = history.dataOrNull().orEmpty()
+                val past = listed.filter { !it.isActive }
                 _state.update {
                     it.copy(
                         loaded = true,
                         loading = false,
                         active = current,
+                        activeTotals = listed.firstOrNull { it.id == current?.id },
                         history = past,
                         syncedAt = clock()
                     )
@@ -76,8 +88,21 @@ class ShiftViewModel(
         }
     }
 
-    fun start(vehicleId: String?, onResult: (SaveResult) -> Unit = {}) =
-        perform(onResult) { repository.startShift(vehicleId) }
+    fun start(body: ShiftBody, onResult: (SaveResult) -> Unit = {}) = perform(onResult) { repository.startShift(body) }
+
+    /** Muat transaksi yang tercatat selama shift [shiftId] (filter `shift_id` di server). */
+    fun loadDetail(shiftId: String) {
+        _state.update { it.copy(detailLoading = true, detailTransactions = emptyList()) }
+        viewModelScope.launch {
+            val result = transactions.list(ListQuery(limit = DETAIL_LIMIT, shiftId = shiftId))
+            _state.update {
+                it.copy(
+                    detailLoading = false,
+                    detailTransactions = (result as? ApiResult.Success)?.data?.items.orEmpty()
+                )
+            }
+        }
+    }
 
     fun act(action: ShiftAction, onResult: (SaveResult) -> Unit = {}) {
         val id = _state.value.active?.id ?: return
@@ -108,12 +133,13 @@ class ShiftViewModel(
     private fun <T> ApiResult<T>.dataOrNull(): T? = (this as? ApiResult.Success<T>)?.data
 
     companion object {
-        private const val HISTORY_LIMIT = 20
+        private const val HISTORY_LIMIT = 100
+        private const val DETAIL_LIMIT = 50
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as OjolFundApplication
-                ShiftViewModel(app.container.fleetRepository)
+                ShiftViewModel(app.container.fleetRepository, app.container.transactionRepository)
             }
         }
     }

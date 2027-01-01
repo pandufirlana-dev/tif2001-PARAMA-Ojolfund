@@ -93,7 +93,7 @@ import com.ojolfund.app.viewmodel.ProfileViewModel
 
 /**
  * Layar Profil. Nama dan email dari akun yang masuk; nomor WA, area, platform, komisi, dan target harian
- * disimpan di HP ini ([LocalSettings]) sampai backend punya kolomnya.
+ * disimpan di HP ini ([LocalSettings]).
  */
 @Composable
 fun ProfileScreen(
@@ -115,6 +115,8 @@ fun ProfileScreen(
     var showLogout by remember { mutableStateOf(false) }
     var showTarget by remember { mutableStateOf(false) }
     val syncing = syncRequested && ledger.loading
+
+    LaunchedEffect(Unit) { vm.refresh() }
 
     LaunchedEffect(ledger.loading) {
         if (syncRequested && !ledger.loading) {

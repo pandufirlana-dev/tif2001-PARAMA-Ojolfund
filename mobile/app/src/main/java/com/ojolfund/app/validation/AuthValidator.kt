@@ -10,6 +10,7 @@ object AuthValidator {
 
     const val MIN_PASSWORD_LENGTH = 8
     const val MIN_NAME_LENGTH = 2
+    private val PHONE_REGEX = Regex("""^\+?\d{8,15}$""")
 
     private val EMAIL_REGEX = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
 
@@ -18,6 +19,10 @@ object AuthValidator {
         name.trim().length < MIN_NAME_LENGTH -> "Nama minimal $MIN_NAME_LENGTH karakter"
         else -> null
     }
+
+    /** Nomor boleh kosong; bila diisi harus 8 sampai 15 digit, boleh diawali +, sama dengan aturan server. */
+    fun validatePhone(phone: String): String? =
+        if (phone.isEmpty() || PHONE_REGEX.matches(phone)) null else "Nomor harus 8 sampai 15 digit, boleh diawali +"
 
     fun validateEmail(email: String): String? = when {
         email.isBlank() -> "Email wajib diisi"

@@ -1,15 +1,23 @@
 package com.ojolfund.app.viewmodel
 
+import com.ojolfund.app.data.DaySummary
+import com.ojolfund.app.data.ListQuery
+import com.ojolfund.app.data.Transaction
+import com.ojolfund.app.data.TransactionInput
+import com.ojolfund.app.data.TransactionPage
 import com.ojolfund.app.data.remote.dto.FuelLogBody
 import com.ojolfund.app.data.remote.dto.FuelLogDto
 import com.ojolfund.app.data.remote.dto.ReminderBody
 import com.ojolfund.app.data.remote.dto.ReminderDto
+import com.ojolfund.app.data.remote.dto.ShiftBody
 import com.ojolfund.app.data.remote.dto.ShiftDto
 import com.ojolfund.app.data.remote.dto.VehicleBody
 import com.ojolfund.app.data.remote.dto.VehicleDto
 import com.ojolfund.app.data.repository.ApiResult
 import com.ojolfund.app.data.repository.FleetRepository
+import com.ojolfund.app.data.repository.ReceiptFile
 import com.ojolfund.app.data.repository.ShiftAction
+import com.ojolfund.app.data.repository.TransactionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -25,6 +33,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+private class NoTransactions : TransactionRepository {
+    override suspend fun list(query: ListQuery): ApiResult<TransactionPage> = error("tidak dipakai")
+
+    override suspend fun create(input: TransactionInput): ApiResult<Transaction> = error("tidak dipakai")
+
+    override suspend fun update(id: String, input: TransactionInput): ApiResult<Transaction> = error("tidak dipakai")
+
+    override suspend fun delete(id: String): ApiResult<Unit> = error("tidak dipakai")
+
+    override suspend fun uploadReceipt(id: String, file: ReceiptFile): ApiResult<Transaction> = error("tidak dipakai")
+
+    override suspend fun summary(date: String): ApiResult<DaySummary> = error("tidak dipakai")
+}
+
 private class FakeFleet : FleetRepository {
     var vehicles = mutableListOf<VehicleDto>()
     var shiftActive: ShiftDto? = null
@@ -32,6 +54,7 @@ private class FakeFleet : FleetRepository {
     val savedVehicles = mutableListOf<VehicleBody>()
     val fuelBodies = mutableListOf<FuelLogBody>()
     val actions = mutableListOf<ShiftAction>()
+    val startBodies = mutableListOf<ShiftBody>()
 
     private fun <T> result(value: T): ApiResult<T> = failure?.let { ApiResult.Failure(it) } ?: ApiResult.Success(value)
 
@@ -62,8 +85,20 @@ private class FakeFleet : FleetRepository {
 
     override suspend fun shifts(limit: Int) = result(listOfNotNull(shiftActive))
 
-    override suspend fun startShift(vehicleId: String?): ApiResult<ShiftDto> {
-        val shift = ShiftDto("s1", vehicleId, "2026-12-29T01:00:00.000Z", null, null, true, 0)
+    override suspend fun startShift(body: ShiftBody): ApiResult<ShiftDto> {
+        startBodies += body
+        val shift = ShiftDto(
+            "s1",
+            body.vehicleId,
+            "2026-12-29T01:00:00.000Z",
+            null,
+            null,
+            true,
+            0,
+            startOdometerKm = body.startOdometerKm,
+            incomeNet = 75_000,
+            profit = 60_000
+        )
         shiftActive = shift
         return result(shift)
     }
@@ -102,10 +137,13 @@ class FleetViewModelsTest {
         assertTrue(vm.state.value.loaded)
         assertNull(vm.state.value.vehicle)
 
-        vm.saveVehicle("Honda Vario", " b 1 xx ", 1_000, null)
+        vm.saveVehicle(null, VehicleForm("Honda Vario", " b 1 xx ", 2022, 1_000, "pertalite", 5.5, false))
         advanceUntilIdle()
         assertEquals("Honda Vario", vm.state.value.vehicle?.name)
         assertEquals("b 1 xx", repository.savedVehicles.single().plate)
+        assertEquals(2022, repository.savedVehicles.single().manufactureYear)
+        // Motor pertama otomatis menjadi utama walau form tidak mencentang.
+        assertTrue(repository.savedVehicles.single().isPrimary)
     }
 
     @Test
@@ -145,14 +183,16 @@ class FleetViewModelsTest {
     @Test
     fun shiftFollowsStartPauseResumeFinish() = runTest {
         var now = 1_000_000L
-        val vm = ShiftViewModel(repository) { now }
+        val vm = ShiftViewModel(repository, NoTransactions()) { now }
         vm.load()
         advanceUntilIdle()
         assertNull(vm.state.value.active)
 
-        vm.start("v1")
+        vm.start(ShiftBody("v1", 1_200, listOf("gojek"), 20_000))
         advanceUntilIdle()
         assertNotNull(vm.state.value.active)
+        assertEquals(1_200L, repository.startBodies.single().startOdometerKm)
+        assertEquals(60_000L, vm.state.value.activeTotals?.profit)
         now += 5_000
         assertEquals(5L, vm.state.value.elapsedSeconds(now))
 

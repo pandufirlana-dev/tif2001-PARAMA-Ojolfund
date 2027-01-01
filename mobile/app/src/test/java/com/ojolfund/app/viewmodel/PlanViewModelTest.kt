@@ -42,7 +42,7 @@ private class FakePlans : PlanRepository {
     override suspend fun plan() = result(plan)
 
     override suspend fun savePlan(body: PlanBody): ApiResult<PlanDto> {
-        plan = PlanDto(body.monthlyTarget, body.emergencyTarget)
+        plan = PlanDto(body.monthlyTarget, body.emergencyTarget, body.dailyTarget, body.emergencyPercent)
         return result(plan)
     }
 
@@ -130,16 +130,29 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun togglePaidFlipsFlagAndBlankDueDateBecomesNull() = runTest {
+    fun togglePaidFlipsFlagAndKeepsReminderFields() = runTest {
         val vm = viewModel()
         vm.load()
         advanceUntilIdle()
         vm.togglePaid(vm.state.value.bills.first())
-        vm.addBill("bill", " BPJS ", 16_800, "  ")
+        vm.saveBill(null, BillBody("bill", "BPJS", 16_800, null, false, null, 0))
         advanceUntilIdle()
         assertTrue(plans.savedBills.first().paid)
+        assertEquals(3, plans.savedBills.first().remindDaysBefore)
         // Permintaan kedua diabaikan selama yang pertama masih berjalan (satu simpan pada satu waktu).
         assertEquals(1, plans.savedBills.size)
+    }
+
+    @Test
+    fun saveTargetsSendsAllFourFieldsAndReloads() = runTest {
+        val vm = viewModel()
+        vm.load()
+        advanceUntilIdle()
+        vm.saveTargets(PlanBody(6_500_000, 2_000_000, 250_000, 10))
+        advanceUntilIdle()
+        assertEquals(250_000L, vm.state.value.dailyTarget)
+        assertEquals(10, vm.state.value.emergencyPercent)
+        assertEquals(2_000_000L, vm.state.value.emergencyTarget)
     }
 
     @Test

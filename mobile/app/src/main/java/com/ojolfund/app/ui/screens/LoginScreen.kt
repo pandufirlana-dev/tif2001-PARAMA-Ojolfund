@@ -29,11 +29,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ojolfund.app.data.repository.AuthRepository
 import com.ojolfund.app.ui.components.AuthHeroLogo
 import com.ojolfund.app.ui.components.AuthTopBar
 import com.ojolfund.app.ui.components.MessageBanner
 import com.ojolfund.app.ui.components.OjolTextField
 import com.ojolfund.app.ui.components.PrimaryButton
+import com.ojolfund.app.ui.components.ServerWakingCard
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.ui.theme.OjolfundTheme
@@ -99,7 +101,11 @@ private fun LoginContent(
 
             state.notice?.let { MessageBanner(it, isError = false) }
             state.errorMessage?.let {
-                MessageBanner(it, isError = true, modifier = Modifier.testTag("login_error_banner"))
+                if (it == AuthRepository.MSG_NETWORK) {
+                    ServerWakingCard(onRetry = onSubmit, busy = state.isLoading)
+                } else {
+                    MessageBanner(it, isError = true, modifier = Modifier.testTag("login_error_banner"))
+                }
             }
 
             Column(

@@ -52,8 +52,8 @@ mobile/app/src/main/java/com/ojolfund/app/
 |---|---|---|
 | `home` | `HomeScreen.kt` | Beranda: saldo bersih hari ini, ringkasan pemasukan/potongan/pengeluaran, aktivitas terbaru |
 | `transactions` | `TransactionsScreen.kt` | Daftar transaksi per hari dengan filter |
-| `shift` | `ShiftScreen.kt` | Status shift dan target harian |
-| `vehicle` | `VehicleScreen.kt` | Kendaraan, konsumsi BBM, servis |
+| `shift` | `ShiftScreen.kt` | Timer shift, untung bersih dari transaksi bertanda shift, progres target harian, jeda dan selesai, sheet Mulai Shift Baru |
+| `vehicle` | `VehicleScreen.kt` | Kendaraan utama, efisiensi BBM, riwayat BBM, pengingat servis |
 | `profile` | `ProfileScreen.kt` | Profil, sinkronisasi, tema (Sistem/Terang/Gelap), keluar |
 
 ### 3.3 Layar detail
@@ -65,7 +65,17 @@ mobile/app/src/main/java/com/ojolfund/app/
 | `fuel` | `FuelScreen.kt` | Catat pengisian BBM dan hitung km/liter |
 | `summary` | `SummaryScreen.kt` | Ringkasan harian per platform |
 | `report` | `ReportScreen.kt` | Laporan dengan grafik batang dan kontribusi platform |
-| `target` | `TargetScreen.kt` | Target pendapatan dan progres |
+| `target` | `TargetScreen.kt` | Target bulanan, amplop, cicilan, tagihan, dana darurat |
+| `vehicle_form?id=` | `VehicleForms.kt` | Tambah atau ubah kendaraan (tahun, BBM utama, tangki, motor utama) |
+| `vehicle_list` | `VehicleForms.kt` | Daftar kendaraan dan ganti motor utama |
+| `service_form` | `VehicleForms.kt` | Tambah pengingat servis (komponen, interval, estimasi biaya) |
+| `shift_history` | `ShiftHistory.kt` | Ringkasan bulan ini, filter periode, daftar shift selesai |
+| `shift_detail/{id}` | `ShiftHistory.kt` | Rincian satu shift dan transaksi yang bertanda shift itu |
+| `target_edit` | `TargetForms.kt` | Atur target bulanan, harian, dana darurat, persen sisihan |
+| `envelope_form` | `TargetForms.kt` | Buat amplop (ikon, target, saldo awal, sisih otomatis) |
+| `bill_form/{kind}` | `TargetForms.kt` | Tambah cicilan atau tagihan (jatuh tempo bulanan, sisa tenor, pengingat) |
+| `emergency/{withdraw}` | `TargetForms.kt` | Setor atau tarik dana darurat dan riwayat mutasi |
+| `onboarding_vehicle`, `onboarding_target` | `VehicleForms.kt`, `TargetForms.kt` | Onboarding dua langkah untuk pengguna baru tanpa motor |
 | `community` | `CommunityScreen.kt` | Laporan kondisi jalan dari komunitas |
 | `community_chat` | `CommunityChatScreen.kt` | Obrolan komunitas |
 
@@ -176,3 +186,17 @@ Jalankan dari folder `mobile/`:
 1. Buka folder `mobile/` di Android Studio dan jalankan di emulator (API 24 ke atas).
 2. Untuk login ke backend lokal, jalankan server (`server/`, port 5000). Emulator mengakses host lewat `http://10.0.2.2:5000/api/v1/` (`BuildConfig.BASE_URL`).
 3. Jalankan Gradle dari terminal Android Studio di dalam folder `mobile/`.
+
+## 13. Pemetaan ke Backend (migrasi 006)
+
+| Fitur layar | Endpoint dan kolom |
+|---|---|
+| Edit profil, ubah kata sandi | `PUT /auth/me` (name, phone, area_narik, avatar_url), `PUT /auth/password` |
+| Form kendaraan | `vehicles`: manufacture_year, main_fuel, tank_capacity_l, is_primary |
+| Pengingat servis | `service-reminders`: component, estimated_cost |
+| Mulai shift | `POST /shifts`: vehicle_id, start_odometer_km, active_platforms, start_capital |
+| Untung bersih shift | `GET /shifts`: income_gross, commission_total, income_net, expense_total, profit, order_count |
+| Transaksi per shift | `POST /transactions` mengirim `shift_id`, `GET /transactions?shift_id=` |
+| Amplop, tagihan, target | `envelopes`: icon, opening_balance, auto_save; `bills`: remaining_tenor, remind_days_before; `PUT /plan`: daily_target, emergency_percent |
+
+Belum ada di backend, jadi belum aktif di aplikasi: unggah foto profil (hanya `avatar_url` https), logika sisih otomatis dan pengingat H-3, odometer akhir shift (jarak tempuh per shift), tautan `transaction_id` pada catatan BBM dari layar BBM, dan progres insentif platform.

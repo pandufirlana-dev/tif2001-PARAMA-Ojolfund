@@ -5,7 +5,12 @@ import com.ojolfund.app.data.local.LocalSettingsStore
 import com.ojolfund.app.data.local.StoredProfile
 import com.ojolfund.app.data.local.TokenStore
 import com.ojolfund.app.data.remote.AuthApiService
+import com.ojolfund.app.data.remote.dto.MeResponse
+import com.ojolfund.app.data.remote.dto.UpdateMeRequest
+import com.ojolfund.app.data.remote.dto.UserDto
 import com.ojolfund.app.data.repository.AuthRepository
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -17,11 +22,14 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
+import retrofit2.Response
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModelTest {
@@ -56,5 +64,47 @@ class ProfileViewModelTest {
         stored.value = null
         advanceUntilIdle()
         assertNull(vm.profile.value)
+    }
+
+    @Test
+    fun saveProfileSendsToServerAndCachesContact() = runTest(dispatcher) {
+        val tokenStore = mockk<TokenStore>(relaxed = true)
+        every { tokenStore.profileFlow } returns stored
+        val api = mockk<AuthApiService>()
+        coEvery { api.updateMe(UpdateMeRequest("Rafi", "+628123456789", "Kediri")) } returns Response.success(
+            MeResponse(
+                "ok",
+                UserDto(name = "Rafi", email = "r@mail.com", phone = "+628123456789", areaNarik = "Kediri")
+            )
+        )
+        val settingsStore = mockk<LocalSettingsStore>(relaxed = true)
+        every { settingsStore.flow } returns flowOf(LocalSettings())
+        val vm = ProfileViewModel(AuthRepository(api, tokenStore), settingsStore)
+
+        var error: String? = "belum"
+        vm.saveProfile(" Rafi ", "+628123456789", "Kediri ", false) { error = it }
+        advanceUntilIdle()
+
+        assertNull(error)
+        coVerify { tokenStore.saveProfile("Rafi", "r@mail.com") }
+        coVerify { settingsStore.update(any()) }
+    }
+
+    @Test
+    fun changePasswordShowsServerMessageOnWrongOldPassword() = runTest(dispatcher) {
+        val tokenStore = mockk<TokenStore>()
+        every { tokenStore.profileFlow } returns stored
+        val api = mockk<AuthApiService>()
+        val body = """{"message":"Kata sandi lama salah"}""".toResponseBody("application/json".toMediaType())
+        coEvery { api.changePassword(any()) } returns Response.error(400, body)
+        val settingsStore = mockk<LocalSettingsStore>()
+        every { settingsStore.flow } returns flowOf(LocalSettings())
+        val vm = ProfileViewModel(AuthRepository(api, tokenStore), settingsStore)
+
+        var error: String? = null
+        vm.changePassword("salah123", "baru12345") { error = it }
+        advanceUntilIdle()
+
+        assertEquals("Kata sandi lama salah", error)
     }
 }

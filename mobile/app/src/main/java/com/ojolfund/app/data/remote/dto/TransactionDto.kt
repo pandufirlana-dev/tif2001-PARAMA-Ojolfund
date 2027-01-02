@@ -15,7 +15,8 @@ data class TransactionDto(
     val title: String?,
     val notes: String?,
     @SerializedName("receipt_url") val receiptUrl: String?,
-    @SerializedName("occurred_at") val occurredAt: String?
+    @SerializedName("occurred_at") val occurredAt: String?,
+    @SerializedName("shift_id") val shiftId: String? = null
 )
 
 data class PaginationDto(val currentPage: Int, val limit: Int, val totalRows: Int, val totalPages: Int)
@@ -35,5 +36,6 @@ data class TransactionRequest(
     @SerializedName("commission_percent") val commissionPercent: Int,
     @SerializedName("payment_method") val paymentMethod: String,
     val title: String?,
-    val notes: String?
+    val notes: String?,
+    @SerializedName("shift_id") val shiftId: String? = null
 )

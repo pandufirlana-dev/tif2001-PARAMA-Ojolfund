@@ -112,8 +112,8 @@ fun ReportScreen(onBack: () -> Unit, vm: ReportViewModel = viewModel(factory = R
                 state.error != null -> ErrorState(message = state.error.orEmpty(), onRetry = vm::retry)
                 report == null || report.isEmpty -> AnimatedEmptyState(
                     icon = Icons.Filled.CalendarMonth,
-                    title = "Belum ada catatan",
-                    subtitle = "Belum ada order atau pengeluaran pada periode ini.",
+                    title = "Belum Ada Data untuk Dianalisis",
+                    subtitle = "Catat order atau pengeluaran dulu, laporan periode ini terisi otomatis.",
                     modifier = Modifier.fillMaxWidth().testTag("report_empty")
                 )
                 else -> {

@@ -48,19 +48,31 @@ import com.ojolfund.app.ui.components.avatarFile
 import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.screens.AddExpenseScreen
 import com.ojolfund.app.ui.screens.AddOrderScreen
+import com.ojolfund.app.ui.screens.BillFormScreen
 import com.ojolfund.app.ui.screens.ChangePasswordScreen
 import com.ojolfund.app.ui.screens.EditProfileScreen
+import com.ojolfund.app.ui.screens.EditTargetScreen
+import com.ojolfund.app.ui.screens.EmergencyFundScreen
+import com.ojolfund.app.ui.screens.EnvelopeFormScreen
 import com.ojolfund.app.ui.screens.FuelScreen
 import com.ojolfund.app.ui.screens.HomeScreen
 import com.ojolfund.app.ui.screens.LoginScreen
+import com.ojolfund.app.ui.screens.OnboardingTargetScreen
+import com.ojolfund.app.ui.screens.OnboardingVehicleScreen
 import com.ojolfund.app.ui.screens.ProfileScreen
 import com.ojolfund.app.ui.screens.RegisterScreen
 import com.ojolfund.app.ui.screens.ReportScreen
+import com.ojolfund.app.ui.screens.ServiceFormScreen
+import com.ojolfund.app.ui.screens.ShiftDetailScreen
+import com.ojolfund.app.ui.screens.ShiftHistoryScreen
 import com.ojolfund.app.ui.screens.ShiftScreen
 import com.ojolfund.app.ui.screens.SplashScreen
 import com.ojolfund.app.ui.screens.SummaryScreen
+import com.ojolfund.app.ui.screens.TargetActions
 import com.ojolfund.app.ui.screens.TargetScreen
 import com.ojolfund.app.ui.screens.TransactionsScreen
+import com.ojolfund.app.ui.screens.VehicleFormScreen
+import com.ojolfund.app.ui.screens.VehicleListScreen
 import com.ojolfund.app.ui.screens.VehicleScreen
 import com.ojolfund.app.ui.screens.WelcomeScreen
 import com.ojolfund.app.ui.theme.OjolColors
@@ -92,6 +104,17 @@ object Routes {
     const val SUMMARY = "summary"
     const val REPORT = "report"
     const val TARGET = "target"
+    const val VEHICLE_FORM = "vehicle_form?id={id}"
+    const val VEHICLE_LIST = "vehicle_list"
+    const val SERVICE_FORM = "service_form"
+    const val ONBOARDING_VEHICLE = "onboarding_vehicle"
+    const val ONBOARDING_TARGET = "onboarding_target"
+    const val SHIFT_HISTORY = "shift_history"
+    const val SHIFT_DETAIL = "shift_detail/{id}"
+    const val TARGET_EDIT = "target_edit"
+    const val ENVELOPE_FORM = "envelope_form"
+    const val BILL_FORM = "bill_form/{kind}"
+    const val EMERGENCY = "emergency/{withdraw}"
     const val TRANSACTION_FORM = "transaction_form"
     const val TRANSACTION_EDIT = "transaction_edit/{id}"
     const val TRANSACTION_DETAIL = "transaction_detail/{id}"
@@ -99,6 +122,14 @@ object Routes {
     fun transactionEdit(id: String) = "transaction_edit/$id"
 
     fun transactionDetail(id: String) = "transaction_detail/$id"
+
+    fun vehicleForm(id: String? = null) = "vehicle_form?id=${id.orEmpty()}"
+
+    fun shiftDetail(id: String) = "shift_detail/$id"
+
+    fun billForm(kind: String) = "bill_form/$kind"
+
+    fun emergency(withdraw: Boolean) = "emergency/$withdraw"
 
     val mainTabs = setOf(HOME, TRANSACTIONS, SHIFT, VEHICLE, PROFILE)
 
@@ -180,6 +211,9 @@ private fun AppScaffold(
     onThemeModeChange: (ThemeMode) -> Unit
 ) {
     val context = LocalContext.current
+    val shiftState by shiftVm.state.collectAsState()
+    // Transaksi baru otomatis ditandai ke shift yang sedang berjalan (shift_id di server).
+    LaunchedEffect(shiftState.active?.id) { ledgerVm.activeShiftId = shiftState.active?.id }
     Scaffold(
         containerColor = OjolColors.Canvas,
         bottomBar = {
@@ -240,6 +274,18 @@ private fun AppScaffold(
             }
             composable(Routes.HOME) {
                 val profile by profileVm.profile.collectAsState()
+                val fleet by vehicleVm.state.collectAsState()
+                val settings by profileVm.settings.collectAsState()
+                LaunchedEffect(Unit) {
+                    vehicleVm.load()
+                    shiftVm.load()
+                }
+                // Pengguna baru (belum punya motor dan belum pernah melewati onboarding) diarahkan ke onboarding.
+                LaunchedEffect(fleet.loaded, fleet.vehicles.isEmpty(), settings.onboardingDone) {
+                    if (fleet.loaded && fleet.error == null && fleet.vehicles.isEmpty() && !settings.onboardingDone) {
+                        nav.navigate(Routes.ONBOARDING_VEHICLE)
+                    }
+                }
                 HomeScreen(
                     ledgerVm = ledgerVm,
                     summaryVm = viewModel(factory = SummaryViewModel.Factory),
@@ -286,20 +332,87 @@ private fun AppScaffold(
                 TransactionFormRoute(ledgerVm = ledgerVm, editId = id, onBack = { nav.popBackStack() })
             }
             composable(Routes.SHIFT) {
-                val vehicle by vehicleVm.state.collectAsState()
-                LaunchedEffect(Unit) { vehicleVm.load() }
                 ShiftScreen(
                     vm = shiftVm,
-                    vehicleId = vehicle.vehicle?.id,
-                    vehicleName = vehicle.vehicle?.name,
+                    vehicleVm = vehicleVm,
+                    planVm = planVm,
+                    onHistory = { nav.navigate(Routes.SHIFT_HISTORY) },
+                    onSetTarget = { nav.navigate(Routes.TARGET_EDIT) },
                     onProfile = { nav.navigateTab(Routes.PROFILE) }
+                )
+            }
+            composable(Routes.SHIFT_HISTORY) {
+                ShiftHistoryScreen(
+                    vm = shiftVm,
+                    onBack = { nav.popBackStack() },
+                    onDetail = { id -> nav.navigate(Routes.shiftDetail(id)) },
+                    onStart = { nav.navigateTab(Routes.SHIFT) }
+                )
+            }
+            composable(
+                route = Routes.SHIFT_DETAIL,
+                arguments = listOf(navArgument("id") { type = NavType.StringType })
+            ) { entry ->
+                ShiftDetailScreen(
+                    vm = shiftVm,
+                    vehicleVm = vehicleVm,
+                    shiftId = entry.arguments?.getString("id").orEmpty(),
+                    onBack = { nav.popBackStack() }
                 )
             }
             composable(Routes.VEHICLE) {
                 VehicleScreen(
                     vm = vehicleVm,
                     onAddFuel = { nav.navigate(Routes.FUEL) },
+                    onEditVehicle = { id -> nav.navigate(Routes.vehicleForm(id)) },
+                    onVehicleList = { nav.navigate(Routes.VEHICLE_LIST) },
+                    onAddReminder = { nav.navigate(Routes.SERVICE_FORM) },
                     onProfile = { nav.navigateTab(Routes.PROFILE) }
+                )
+            }
+            composable(
+                route = Routes.VEHICLE_FORM,
+                arguments = listOf(
+                    navArgument("id") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    }
+                )
+            ) { entry ->
+                val id = entry.arguments?.getString("id").orEmpty().ifEmpty { null }
+                VehicleFormScreen(vm = vehicleVm, vehicleId = id, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.VEHICLE_LIST) {
+                VehicleListScreen(
+                    vm = vehicleVm,
+                    onBack = { nav.popBackStack() },
+                    onEdit = { id -> nav.navigate(Routes.vehicleForm(id)) }
+                )
+            }
+            composable(Routes.SERVICE_FORM) {
+                ServiceFormScreen(vm = vehicleVm, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.ONBOARDING_VEHICLE) {
+                OnboardingVehicleScreen(
+                    vm = vehicleVm,
+                    onPlatforms = { codes -> profileVm.updateSettings { it.copy(platforms = codes) } },
+                    onNext = { nav.navigate(Routes.ONBOARDING_TARGET) },
+                    onSkip = {
+                        profileVm.updateSettings { it.copy(onboardingDone = true) }
+                        nav.navigateToMain()
+                    }
+                )
+            }
+            composable(Routes.ONBOARDING_TARGET) {
+                val finish = {
+                    profileVm.updateSettings { it.copy(onboardingDone = true) }
+                    nav.navigateToMain()
+                }
+                OnboardingTargetScreen(
+                    vm = planVm,
+                    onDone = finish,
+                    onBack = { nav.popBackStack() },
+                    onSkip = finish
                 )
             }
             composable(Routes.PROFILE) {
@@ -328,7 +441,7 @@ private fun AppScaffold(
                 EditProfileScreen(vm = profileVm, onBack = { nav.popBackStack() })
             }
             composable(Routes.CHANGE_PASSWORD) {
-                ChangePasswordScreen(onBack = { nav.popBackStack() })
+                ChangePasswordScreen(vm = profileVm, onBack = { nav.popBackStack() })
             }
             composable(Routes.ADD_EXPENSE) {
                 AddExpenseScreen(
@@ -387,7 +500,42 @@ private fun AppScaffold(
                 ReportScreen(onBack = { nav.popBackStack() })
             }
             composable(Routes.TARGET) {
-                TargetScreen(vm = planVm, onBack = { nav.popBackStack() })
+                TargetScreen(
+                    vm = planVm,
+                    actions = TargetActions(
+                        onBack = { nav.popBackStack() },
+                        onEditTarget = { nav.navigate(Routes.TARGET_EDIT) },
+                        onAddEnvelope = { nav.navigate(Routes.ENVELOPE_FORM) },
+                        onAddBill = { kind -> nav.navigate(Routes.billForm(kind)) },
+                        onEmergency = { withdraw -> nav.navigate(Routes.emergency(withdraw)) }
+                    )
+                )
+            }
+            composable(Routes.TARGET_EDIT) {
+                EditTargetScreen(vm = planVm, onBack = { nav.popBackStack() })
+            }
+            composable(Routes.ENVELOPE_FORM) {
+                EnvelopeFormScreen(vm = planVm, onBack = { nav.popBackStack() })
+            }
+            composable(
+                route = Routes.BILL_FORM,
+                arguments = listOf(navArgument("kind") { type = NavType.StringType })
+            ) { entry ->
+                BillFormScreen(
+                    vm = planVm,
+                    initialKind = entry.arguments?.getString("kind").orEmpty(),
+                    onBack = { nav.popBackStack() }
+                )
+            }
+            composable(
+                route = Routes.EMERGENCY,
+                arguments = listOf(navArgument("withdraw") { type = NavType.BoolType })
+            ) { entry ->
+                EmergencyFundScreen(
+                    vm = planVm,
+                    startWithdraw = entry.arguments?.getBoolean("withdraw") == true,
+                    onBack = { nav.popBackStack() }
+                )
             }
         }
     }

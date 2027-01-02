@@ -5,11 +5,15 @@ import com.google.gson.JsonParseException
 import com.ojolfund.app.data.local.StoredProfile
 import com.ojolfund.app.data.local.TokenStore
 import com.ojolfund.app.data.remote.AuthApiService
+import com.ojolfund.app.data.remote.dto.ChangePasswordRequest
 import com.ojolfund.app.data.remote.dto.ErrorResponse
 import com.ojolfund.app.data.remote.dto.LoginRequest
 import com.ojolfund.app.data.remote.dto.LoginResponse
+import com.ojolfund.app.data.remote.dto.MeResponse
 import com.ojolfund.app.data.remote.dto.RegisterRequest
 import com.ojolfund.app.data.remote.dto.RegisterResponse
+import com.ojolfund.app.data.remote.dto.UpdateMeRequest
+import com.ojolfund.app.data.remote.dto.UserDto
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import retrofit2.Response
@@ -51,8 +55,30 @@ class AuthRepository(
 
     val profile: Flow<StoredProfile?> get() = tokenStore.profileFlow
 
-    /** Simpan nama dan email hasil Edit Profil di HP ini (belum ada endpoint ubah profil di backend). */
-    suspend fun updateProfile(name: String, email: String) = tokenStore.saveProfile(name, email)
+    /** Profil lengkap dari server (`GET /auth/me`); nama dan email juga disimpan untuk header layar. */
+    suspend fun loadMe(): AuthResult<UserDto> = safeCall { saveUser(api.me()) }
+
+    /** `PUT /auth/me`: ubah nama, nomor WhatsApp, dan area narik. */
+    suspend fun updateMe(name: String, phone: String, area: String): AuthResult<UserDto> = safeCall {
+        saveUser(api.updateMe(UpdateMeRequest(name.trim(), phone.trim(), area.trim())))
+    }
+
+    suspend fun changePassword(current: String, new: String): AuthResult<String> = safeCall {
+        val response = api.changePassword(ChangePasswordRequest(current, new))
+        val body = response.body()
+        if (response.isSuccessful && body != null) {
+            AuthResult.Success(body.message.orEmpty())
+        } else {
+            AuthResult.Failure(errorMessage(response), response.code())
+        }
+    }
+
+    private suspend fun saveUser(response: Response<MeResponse>): AuthResult<UserDto> {
+        val user = response.body()?.user
+        if (!response.isSuccessful || user == null) return AuthResult.Failure(errorMessage(response), response.code())
+        tokenStore.saveProfile(user.name.orEmpty(), user.email.orEmpty())
+        return AuthResult.Success(user)
+    }
 
     /** Menghapus token sesi dari penyimpanan lokal. */
     suspend fun logout() = tokenStore.clear()

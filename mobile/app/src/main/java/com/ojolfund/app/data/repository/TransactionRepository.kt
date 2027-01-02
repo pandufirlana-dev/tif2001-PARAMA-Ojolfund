@@ -62,7 +62,8 @@ class RemoteTransactionRepository(
             },
             category = query.category?.filterCode,
             page = query.page,
-            limit = query.limit
+            limit = query.limit,
+            shiftId = query.shiftId
         )
         val body = response.body()
         if (response.isSuccessful && body != null) {
@@ -156,7 +157,8 @@ class RemoteTransactionRepository(
         commissionPercent = commissionPercent,
         paymentMethod = paymentMethod,
         title = title,
-        notes = notes
+        notes = notes,
+        shiftId = shiftId
     )
 
     private companion object {

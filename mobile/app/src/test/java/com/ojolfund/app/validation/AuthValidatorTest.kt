@@ -72,4 +72,12 @@ class AuthValidatorTest {
     fun confirmPasswordMatchPasses() {
         assertNull(AuthValidator.validateConfirmPassword("rahasia123", "rahasia123"))
     }
+
+    @Test
+    fun phoneIsOptionalButMustBeDigitsWhenFilled() {
+        assertNull(AuthValidator.validatePhone(""))
+        assertNull(AuthValidator.validatePhone("+628123456789"))
+        assertEquals("Nomor harus 8 sampai 15 digit, boleh diawali +", AuthValidator.validatePhone("0812"))
+        assertEquals("Nomor harus 8 sampai 15 digit, boleh diawali +", AuthValidator.validatePhone("08 1234 5678"))
+    }
 }

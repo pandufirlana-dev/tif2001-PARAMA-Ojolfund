@@ -56,8 +56,8 @@ import com.ojolfund.app.viewmodel.ProfileViewModel
 import kotlinx.coroutines.launch
 
 /**
- * Layar Edit Profil. Backend belum punya `PUT /auth/me` maupun kolom telepon, area, dan foto, jadi semuanya
- * disimpan di HP ini. Pindahkan ke server bila endpoint-nya sudah ada.
+ * Layar Edit Profil: nama, nomor WhatsApp, dan area narik disimpan lewat `PUT /auth/me`. Email hanya tampil
+ * (tidak bisa diubah). Foto disimpan di HP ini karena server hanya menerima tautan https, belum unggah file.
  */
 @Composable
 fun EditProfileScreen(vm: ProfileViewModel, onBack: () -> Unit) {
@@ -66,12 +66,12 @@ fun EditProfileScreen(vm: ProfileViewModel, onBack: () -> Unit) {
     val profile by vm.profile.collectAsState()
     val settings by vm.settings.collectAsState()
     var name by remember(profile) { mutableStateOf(profile?.name.orEmpty()) }
-    var email by remember(profile) { mutableStateOf(profile?.email.orEmpty()) }
     var phone by remember(settings.phone) { mutableStateOf(settings.phone) }
     var area by remember(settings.area) { mutableStateOf(settings.area) }
     var avatarChanged by remember { mutableStateOf(false) }
     var avatarTick by remember { mutableStateOf(0L) }
     var submitted by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
     val avatar = rememberAvatarBitmap(settings.avatarVersion + avatarTick)
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
@@ -88,14 +88,14 @@ fun EditProfileScreen(vm: ProfileViewModel, onBack: () -> Unit) {
     }
 
     val nameError = if (submitted) AuthValidator.validateName(name) else null
-    val emailError = if (submitted) AuthValidator.validateEmail(email) else null
+    val phoneError = if (submitted) AuthValidator.validatePhone(phone) else null
 
     Column(Modifier.fillMaxSize().background(OjolColors.Canvas)) {
         DetailHeader(
             title = "Edit Profil",
             onBack = onBack,
             trailing = {
-                Pill("Disimpan di HP", bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep, dot = true)
+                Pill("Akun Tersinkron", bg = OjolColors.Aqua, fg = OjolColors.PrimaryDeep, dot = true)
             }
         )
         Column(
@@ -158,18 +158,18 @@ fun EditProfileScreen(vm: ProfileViewModel, onBack: () -> Unit) {
             OjolTextField(
                 label = "Nomor WhatsApp",
                 value = phone,
-                onValueChange = { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' || c == '-' }.take(16) },
-                placeholder = "+62 812-0000-0000",
+                onValueChange = { phone = it.filter { c -> c.isDigit() || c == '+' }.take(16) },
+                placeholder = "+6281200000000",
+                error = phoneError,
                 leadingIcon = Icons.Filled.Phone,
                 keyboardType = KeyboardType.Phone
             )
             OjolTextField(
                 label = "Email",
-                value = email,
-                onValueChange = { email = it },
+                value = profile?.email.orEmpty(),
+                onValueChange = {},
                 leadingIcon = Icons.Filled.Email,
-                error = emailError,
-                keyboardType = KeyboardType.Email
+                enabled = false
             )
             OjolTextField(
                 label = "Area Narik Utama",
@@ -183,13 +183,17 @@ fun EditProfileScreen(vm: ProfileViewModel, onBack: () -> Unit) {
         }
         Column(Modifier.background(OjolColors.Card).padding(16.dp)) {
             PrimaryButton(
-                text = "Simpan Perubahan",
+                text = if (saving) "Menyimpan…" else "Simpan Perubahan",
+                enabled = !saving,
                 onClick = {
                     submitted = true
-                    if (AuthValidator.validateName(name) == null && AuthValidator.validateEmail(email) == null) {
-                        vm.saveProfile(name, email, phone, area, avatarChanged)
-                        context.toast("Perubahan disimpan di HP ini. Sinkron ke server menunggu fitur backend.")
-                        onBack()
+                    if (AuthValidator.validateName(name) == null && AuthValidator.validatePhone(phone) == null) {
+                        saving = true
+                        vm.saveProfile(name, phone, area, avatarChanged) { error ->
+                            saving = false
+                            context.toast(error ?: "Profil diperbarui")
+                            if (error == null) onBack()
+                        }
                     }
                 }
             )

@@ -36,7 +36,7 @@ interface FleetRepository {
 
     suspend fun shifts(limit: Int): ApiResult<List<ShiftDto>>
 
-    suspend fun startShift(vehicleId: String?): ApiResult<ShiftDto>
+    suspend fun startShift(body: ShiftBody): ApiResult<ShiftDto>
 
     suspend fun shiftAction(id: String, action: ShiftAction): ApiResult<ShiftDto>
 }
@@ -62,7 +62,7 @@ class RemoteFleetRepository(private val api: FleetApiService) : FleetRepository 
 
     override suspend fun shifts(limit: Int) = listCall { api.shifts(limit) }
 
-    override suspend fun startShift(vehicleId: String?) = itemCall { api.startShift(ShiftBody(vehicleId)) }
+    override suspend fun startShift(body: ShiftBody) = itemCall { api.startShift(body) }
 
     override suspend fun shiftAction(id: String, action: ShiftAction) = itemCall {
         when (action) {

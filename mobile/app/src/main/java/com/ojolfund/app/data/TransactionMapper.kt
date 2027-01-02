@@ -31,7 +31,9 @@ data class TransactionInput(
     val commissionPercent: Int,
     val paymentMethod: String,
     val title: String?,
-    val notes: String?
+    val notes: String?,
+    /** Shift yang sedang berjalan saat dicatat; server mengabaikan nilai null saat PUT (tetap pada shift lamanya). */
+    val shiftId: String? = null
 )
 
 // ---------------------------------------------------------------- Server ke aplikasi
@@ -120,7 +122,7 @@ fun parseIsoMillis(iso: String): Long? = try {
     null
 }
 
-private fun wibCalendar(millis: Long): Calendar = Calendar.getInstance(WIB).also { it.timeInMillis = millis }
+internal fun wibCalendar(millis: Long): Calendar = Calendar.getInstance(WIB).also { it.timeInMillis = millis }
 
 /** Jam (0-23) pada zona WIB. */
 fun wibHour(millis: Long = System.currentTimeMillis()): Int = wibCalendar(millis).get(Calendar.HOUR_OF_DAY)

@@ -14,6 +14,8 @@ import com.ojolfund.app.data.remote.dto.EnvelopeBody
 import com.ojolfund.app.data.remote.dto.EnvelopeDto
 import com.ojolfund.app.data.remote.dto.PlanBody
 import com.ojolfund.app.data.remote.dto.SavingBody
+import com.ojolfund.app.data.remote.dto.SavingEntryDto
+import com.ojolfund.app.data.remote.dto.toBody
 import com.ojolfund.app.data.repository.ApiResult
 import com.ojolfund.app.data.repository.PlanRepository
 import com.ojolfund.app.data.repository.ReportRepository
@@ -32,8 +34,11 @@ data class PlanUiState(
     val error: String? = null,
     val monthlyTarget: Long = 0,
     val emergencyTarget: Long = 0,
+    val dailyTarget: Long = 0,
+    val emergencyPercent: Int = 0,
     val monthProfit: Long? = null,
     val balance: Long = 0,
+    val savingEntries: List<SavingEntryDto> = emptyList(),
     val envelopes: List<EnvelopeDto> = emptyList(),
     val bills: List<BillDto> = emptyList(),
     val saving: Boolean = false
@@ -79,8 +84,11 @@ class PlanViewModel(
                     error = error,
                     monthlyTarget = (plan as? ApiResult.Success)?.data?.monthlyTarget ?: it.monthlyTarget,
                     emergencyTarget = (plan as? ApiResult.Success)?.data?.emergencyTarget ?: it.emergencyTarget,
+                    dailyTarget = (plan as? ApiResult.Success)?.data?.dailyTarget ?: it.dailyTarget,
+                    emergencyPercent = (plan as? ApiResult.Success)?.data?.emergencyPercent ?: it.emergencyPercent,
                     monthProfit = (report as? ApiResult.Success)?.data?.net,
                     balance = (savings as? ApiResult.Success)?.data?.balance ?: it.balance,
+                    savingEntries = (savings as? ApiResult.Success)?.data?.entries ?: it.savingEntries,
                     envelopes = (envelopes as? ApiResult.Success)?.data ?: it.envelopes,
                     bills = (bills as? ApiResult.Success)?.data ?: it.bills
                 )
@@ -88,36 +96,33 @@ class PlanViewModel(
         }
     }
 
-    fun saveTargets(monthly: Long, emergency: Long, onResult: (SaveResult) -> Unit = {}) =
-        runSave(onResult) { plans.savePlan(PlanBody(monthly, emergency)) }
+    /** Simpan seluruh rencana (PUT /plan mengganti semua kolom, jadi keempatnya selalu dikirim). */
+    fun saveTargets(plan: PlanBody, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) { plans.savePlan(plan) }
 
-    fun addEnvelope(title: String, amount: Long, onResult: (SaveResult) -> Unit = {}) =
-        runSave(onResult) { plans.saveEnvelope(null, EnvelopeBody(title.trim(), amount, 0, null)) }
+    /** Buat amplop baru ([id] null) atau ubah yang ada. */
+    fun saveEnvelope(id: String?, body: EnvelopeBody, onResult: (SaveResult) -> Unit = {}) =
+        runSave(onResult) { plans.saveEnvelope(id, body) }
 
     /** Tambah pemakaian [extra] ke amplop; PUT mengganti semua kolom jadi nilai lamanya ikut dikirim. */
     fun addEnvelopeSpent(envelope: EnvelopeDto, extra: Long, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) {
-        plans.saveEnvelope(
-            envelope.id,
-            EnvelopeBody(envelope.title, envelope.amount, envelope.spent + extra, envelope.notes)
-        )
+        plans.saveEnvelope(envelope.id, envelope.toBody().copy(spent = envelope.spent + extra))
     }
 
     fun deleteEnvelope(id: String, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) { plans.deleteEnvelope(id) }
 
-    fun addBill(kind: String, name: String, amount: Long, dueDate: String?, onResult: (SaveResult) -> Unit = {}) {
-        val body = BillBody(kind, name.trim(), amount, dueDate?.ifBlank { null }, false)
-        runSave(onResult) { plans.saveBill(null, body) }
-    }
+    /** Buat tagihan baru ([id] null) atau ubah yang ada. */
+    fun saveBill(id: String?, body: BillBody, onResult: (SaveResult) -> Unit = {}) =
+        runSave(onResult) { plans.saveBill(id, body) }
 
     fun togglePaid(bill: BillDto, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) {
-        plans.saveBill(bill.id, BillBody(bill.kind, bill.name, bill.amount, bill.dueDate, !bill.paid))
+        plans.saveBill(bill.id, bill.toBody(paid = !bill.paid))
     }
 
     fun deleteBill(id: String, onResult: (SaveResult) -> Unit = {}) = runSave(onResult) { plans.deleteBill(id) }
 
     /** [amount] positif = setor, negatif = tarik. Server menolak penarikan melebihi saldo. */
-    fun moveSavings(amount: Long, onResult: (SaveResult) -> Unit = {}) =
-        runSave(onResult) { plans.addSaving(SavingBody(amount, null)) }
+    fun moveSavings(amount: Long, note: String? = null, onResult: (SaveResult) -> Unit = {}) =
+        runSave(onResult) { plans.addSaving(SavingBody(amount, note?.trim()?.ifBlank { null })) }
 
     fun clear() {
         job?.cancel()

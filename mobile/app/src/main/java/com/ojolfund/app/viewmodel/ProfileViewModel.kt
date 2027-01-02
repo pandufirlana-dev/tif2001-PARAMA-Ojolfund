@@ -10,7 +10,9 @@ import com.ojolfund.app.OjolFundApplication
 import com.ojolfund.app.data.local.LocalSettings
 import com.ojolfund.app.data.local.LocalSettingsStore
 import com.ojolfund.app.data.local.StoredProfile
+import com.ojolfund.app.data.remote.dto.UserDto
 import com.ojolfund.app.data.repository.AuthRepository
+import com.ojolfund.app.data.repository.AuthResult
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -31,18 +33,37 @@ class ProfileViewModel(private val repository: AuthRepository, private val setti
         viewModelScope.launch { settingsStore.update(transform) }
     }
 
-    /** Nama dan email disimpan di HP ini; backend belum punya `PUT /auth/me`. */
-    fun saveProfile(name: String, email: String, phone: String, area: String, avatarChanged: Boolean) {
+    /** Muat profil dari server; nomor WhatsApp dan area disalin ke penyimpanan lokal sebagai cache. */
+    fun refresh() {
         viewModelScope.launch {
-            repository.updateProfile(name.trim(), email.trim())
-            settingsStore.update {
-                it.copy(
-                    phone = phone.trim(),
-                    area = area.trim(),
-                    avatarVersion = if (avatarChanged) System.currentTimeMillis() else it.avatarVersion
-                )
+            val result = repository.loadMe()
+            if (result is AuthResult.Success) cacheContact(result.data)
+        }
+    }
+
+    /** Simpan nama, nomor WhatsApp, dan area ke server. Foto tetap di HP ini (server hanya menerima tautan https). */
+    fun saveProfile(name: String, phone: String, area: String, avatarChanged: Boolean, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            when (val result = repository.updateMe(name, phone, area)) {
+                is AuthResult.Success -> {
+                    cacheContact(result.data)
+                    if (avatarChanged) settingsStore.update { it.copy(avatarVersion = System.currentTimeMillis()) }
+                    onResult(null)
+                }
+                is AuthResult.Failure -> onResult(result.message)
             }
         }
+    }
+
+    /** [onResult] menerima null bila berhasil, atau pesan galat dari server. */
+    fun changePassword(current: String, new: String, onResult: (String?) -> Unit) {
+        viewModelScope.launch {
+            onResult((repository.changePassword(current, new) as? AuthResult.Failure)?.message)
+        }
+    }
+
+    private suspend fun cacheContact(user: UserDto) {
+        settingsStore.update { it.copy(phone = user.phone.orEmpty(), area = user.areaNarik.orEmpty()) }
     }
 
     /** Hapus pengaturan lokal saat keluar akun agar tidak terbawa ke akun berikutnya. */

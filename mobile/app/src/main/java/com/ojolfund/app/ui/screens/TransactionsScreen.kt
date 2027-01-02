@@ -265,7 +265,7 @@ fun TransactionsScreen(
                 if (listState.error == null && !listState.loading && shown.isEmpty()) {
                     AnimatedEmptyState(
                         icon = Icons.Filled.Receipt,
-                        title = "Belum ada transaksi",
+                        title = if (keyword.isEmpty()) "Belum Ada Catatan Transaksi" else "Tidak Ada Hasil",
                         subtitle = if (keyword.isEmpty()) {
                             "Tidak ada transaksi pada filter ini. Coba ganti filter atau catat transaksi baru."
                         } else {

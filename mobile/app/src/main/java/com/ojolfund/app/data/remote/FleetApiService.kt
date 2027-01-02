@@ -1,5 +1,6 @@
 package com.ojolfund.app.data.remote
 
+import com.ojolfund.app.data.remote.dto.FinishShiftBody
 import com.ojolfund.app.data.remote.dto.FuelLogBody
 import com.ojolfund.app.data.remote.dto.FuelLogDto
 import com.ojolfund.app.data.remote.dto.ItemEnvelope
@@ -65,5 +66,5 @@ interface FleetApiService {
     suspend fun resumeShift(@Path("id") id: String): Response<ItemEnvelope<ShiftDto>>
 
     @POST("shifts/{id}/finish")
-    suspend fun finishShift(@Path("id") id: String): Response<ItemEnvelope<ShiftDto>>
+    suspend fun finishShift(@Path("id") id: String, @Body body: FinishShiftBody): Response<ItemEnvelope<ShiftDto>>
 }

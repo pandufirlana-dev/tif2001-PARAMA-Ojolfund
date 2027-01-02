@@ -104,9 +104,9 @@ class ShiftViewModel(
         }
     }
 
-    fun act(action: ShiftAction, onResult: (SaveResult) -> Unit = {}) {
+    fun act(action: ShiftAction, onResult: (SaveResult) -> Unit = {}, endOdometerKm: Long? = null) {
         val id = _state.value.active?.id ?: return
-        perform(onResult) { repository.shiftAction(id, action) }
+        perform(onResult) { repository.shiftAction(id, action, endOdometerKm) }
     }
 
     fun clear() {

@@ -1,5 +1,6 @@
 package com.ojolfund.app.data
 
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -17,6 +18,24 @@ class PlanStatsTest {
         assertEquals(8, daysLeftInMonth(now))
         assertEquals(125_000L, neededPerDay(1_000_000, now))
         assertEquals(0L, neededPerDay(-5, now))
+    }
+
+    @Test
+    fun autoSaveAmountRoundsAndIgnoresZero() {
+        assertEquals(1_800L, autoSaveAmount(18_000, 10))
+        assertEquals(1L, autoSaveAmount(15, 5))
+        assertEquals(0L, autoSaveAmount(18_000, 0))
+        assertEquals(0L, autoSaveAmount(-5_000, 10))
+    }
+
+    @Test
+    fun reminderTriggersAtEightWibOnRemindDay() {
+        // 5 Nov 2026 dikurangi 3 hari = 2 Nov 08.00 WIB = 01.00 UTC
+        val nov2 = Instant.parse("2026-11-02T01:00:00Z").toEpochMilli()
+        val nov5 = Instant.parse("2026-11-05T01:00:00Z").toEpochMilli()
+        assertEquals(nov2, reminderTriggerMillis("2026-11-05", 3))
+        assertEquals(nov5, reminderTriggerMillis("2026-11-05T00:00:00.000Z", 0))
+        assertEquals(null, reminderTriggerMillis("bukan-tanggal", 3))
     }
 
     @Test

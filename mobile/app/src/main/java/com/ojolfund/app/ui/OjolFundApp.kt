@@ -43,6 +43,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ojolfund.app.OjolFundApplication
 import com.ojolfund.app.data.local.ThemeMode
+import com.ojolfund.app.reminder.BillReminders
 import com.ojolfund.app.ui.components.OjolBottomBar
 import com.ojolfund.app.ui.components.avatarFile
 import com.ojolfund.app.ui.components.toast
@@ -276,10 +277,14 @@ private fun AppScaffold(
                 val profile by profileVm.profile.collectAsState()
                 val fleet by vehicleVm.state.collectAsState()
                 val settings by profileVm.settings.collectAsState()
+                val plan by planVm.state.collectAsState()
                 LaunchedEffect(Unit) {
                     vehicleVm.load()
                     shiftVm.load()
+                    planVm.load()
                 }
+                // Alarm pengingat tagihan dipasang ulang setiap daftar tagihan berubah.
+                LaunchedEffect(plan.bills) { BillReminders.sync(context, plan.bills) }
                 // Pengguna baru (belum punya motor dan belum pernah melewati onboarding) diarahkan ke onboarding.
                 LaunchedEffect(fleet.loaded, fleet.vehicles.isEmpty(), settings.onboardingDone) {
                     if (fleet.loaded && fleet.error == null && fleet.vehicles.isEmpty() && !settings.onboardingDone) {
@@ -419,6 +424,7 @@ private fun AppScaffold(
                 ProfileScreen(
                     vm = profileVm,
                     ledgerVm = ledgerVm,
+                    planVm = planVm,
                     onEditProfile = { nav.navigate(Routes.EDIT_PROFILE) },
                     onChangePassword = { nav.navigate(Routes.CHANGE_PASSWORD) },
                     themeMode = themeMode,
@@ -476,15 +482,19 @@ private fun AppScaffold(
                             entry.liters,
                             entry.amount,
                             entry.methodLabel,
-                            entry.station
-                        ) { it.toastIfFailed(context) }
-                        vehicleVm.addFuelLog(
-                            entry.fuelCode,
-                            entry.pricePerLiter,
-                            entry.amount,
-                            entry.odometer,
                             entry.station,
-                            entry.methodCode
+                            onCreated = { tx ->
+                                // Catatan BBM ditautkan ke transaksinya (fuel-logs.transaction_id).
+                                vehicleVm.addFuelLog(
+                                    entry.fuelCode,
+                                    entry.pricePerLiter,
+                                    entry.amount,
+                                    entry.odometer,
+                                    entry.station,
+                                    entry.methodCode,
+                                    tx.id
+                                ) { it.toastIfFailed(context) }
+                            }
                         ) { it.toastIfFailed(context) }
                     },
                     onDone = { nav.popBackStack() }

@@ -99,6 +99,8 @@ data class ShiftDto(
     @SerializedName("is_active") val isActive: Boolean,
     @SerializedName("duration_seconds") val durationSeconds: Long,
     @SerializedName("start_odometer_km") val startOdometerKm: Long? = null,
+    @SerializedName("end_odometer_km") val endOdometerKm: Long? = null,
+    @SerializedName("distance_km") val distanceKm: Long? = null,
     @SerializedName("active_platforms") val activePlatforms: List<String>? = null,
     @SerializedName("start_capital") val startCapital: Long = 0,
     @SerializedName("income_gross") val incomeGross: Long = 0,
@@ -108,6 +110,9 @@ data class ShiftDto(
     val profit: Long = 0,
     @SerializedName("order_count") val orderCount: Int = 0
 )
+
+/** Body opsional `POST /shifts/:id/finish`; tanpa odometer akhir shift tetap selesai. */
+data class FinishShiftBody(@SerializedName("end_odometer_km") val endOdometerKm: Long? = null)
 
 data class ShiftBody(
     @SerializedName("vehicle_id") val vehicleId: String?,

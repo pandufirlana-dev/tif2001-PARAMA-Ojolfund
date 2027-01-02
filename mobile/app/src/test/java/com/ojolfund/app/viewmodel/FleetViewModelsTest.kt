@@ -55,6 +55,7 @@ private class FakeFleet : FleetRepository {
     val fuelBodies = mutableListOf<FuelLogBody>()
     val actions = mutableListOf<ShiftAction>()
     val startBodies = mutableListOf<ShiftBody>()
+    var finishOdometer: Long? = null
 
     private fun <T> result(value: T): ApiResult<T> = failure?.let { ApiResult.Failure(it) } ?: ApiResult.Success(value)
 
@@ -103,8 +104,9 @@ private class FakeFleet : FleetRepository {
         return result(shift)
     }
 
-    override suspend fun shiftAction(id: String, action: ShiftAction): ApiResult<ShiftDto> {
+    override suspend fun shiftAction(id: String, action: ShiftAction, endOdometerKm: Long?): ApiResult<ShiftDto> {
         actions += action
+        if (action == ShiftAction.FINISH) finishOdometer = endOdometerKm
         val current = shiftActive!!
         shiftActive = when (action) {
             ShiftAction.PAUSE -> current.copy(pausedAt = "2026-12-29T02:00:00.000Z")
@@ -203,9 +205,10 @@ class FleetViewModelsTest {
 
         vm.act(ShiftAction.RESUME)
         advanceUntilIdle()
-        vm.act(ShiftAction.FINISH)
+        vm.act(ShiftAction.FINISH, endOdometerKm = 1_250L)
         advanceUntilIdle()
         assertNull(vm.state.value.active)
         assertEquals(listOf(ShiftAction.PAUSE, ShiftAction.RESUME, ShiftAction.FINISH), repository.actions)
+        assertEquals(1_250L, repository.finishOdometer)
     }
 }

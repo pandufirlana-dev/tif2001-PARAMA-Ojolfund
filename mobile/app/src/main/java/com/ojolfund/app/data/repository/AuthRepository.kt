@@ -16,6 +16,9 @@ import com.ojolfund.app.data.remote.dto.UpdateMeRequest
 import com.ojolfund.app.data.remote.dto.UserDto
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.Response
 
 /** Hasil pemanggilan API yang sudah dipetakan: sukses membawa data, gagal membawa pesan siap tampil. */
@@ -71,6 +74,13 @@ class AuthRepository(
         } else {
             AuthResult.Failure(errorMessage(response), response.code())
         }
+    }
+
+    /** `POST /auth/me/avatar`: unggah foto profil (JPEG, maks. 2 MB); server menyimpan `avatar_url`. */
+    suspend fun uploadAvatar(jpeg: ByteArray): AuthResult<UserDto> = safeCall {
+        val body = jpeg.toRequestBody("image/jpeg".toMediaType())
+        val part = MultipartBody.Part.createFormData("avatar", "avatar.jpg", body)
+        saveUser(api.uploadAvatar(part))
     }
 
     private suspend fun saveUser(response: Response<MeResponse>): AuthResult<UserDto> {

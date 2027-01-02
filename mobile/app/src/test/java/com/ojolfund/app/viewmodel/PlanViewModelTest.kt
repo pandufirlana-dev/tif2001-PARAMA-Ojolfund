@@ -81,22 +81,24 @@ private class MonthReport(private val net: Long) : ReportRepository {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlanViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
     private val plans = FakePlans()
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(StandardTestDispatcher())
+        Dispatchers.setMain(dispatcher)
     }
 
     @After
     fun tearDown() {
+        plans.failure = null
         Dispatchers.resetMain()
     }
 
     private fun viewModel() = PlanViewModel(plans, MonthReport(1_500_000)) { 1_792_818_000_000L }
 
     @Test
-    fun loadFillsTargetsFundAndProgressFromApi() = runTest {
+    fun loadFillsTargetsFundAndProgressFromApi() = runTest(dispatcher) {
         val vm = viewModel()
         vm.load()
         advanceUntilIdle()
@@ -109,7 +111,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun withdrawSendsNegativeAmountAndReloadsBalance() = runTest {
+    fun withdrawSendsNegativeAmountAndReloadsBalance() = runTest(dispatcher) {
         val vm = viewModel()
         vm.load()
         advanceUntilIdle()
@@ -120,7 +122,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun envelopeSpentKeepsOldFieldsAndAddsUsage() = runTest {
+    fun envelopeSpentKeepsOldFieldsAndAddsUsage() = runTest(dispatcher) {
         val vm = viewModel()
         vm.load()
         advanceUntilIdle()
@@ -130,7 +132,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun togglePaidFlipsFlagAndKeepsReminderFields() = runTest {
+    fun togglePaidFlipsFlagAndKeepsReminderFields() = runTest(dispatcher) {
         val vm = viewModel()
         vm.load()
         advanceUntilIdle()
@@ -144,7 +146,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun saveTargetsSendsAllFourFieldsAndReloads() = runTest {
+    fun saveTargetsSendsAllFourFieldsAndReloads() = runTest(dispatcher) {
         val vm = viewModel()
         vm.load()
         advanceUntilIdle()
@@ -156,7 +158,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun failureIsShownButScreenStaysLoaded() = runTest {
+    fun failureIsShownButScreenStaysLoaded() = runTest(dispatcher) {
         plans.failure = "Server tidur"
         val vm = viewModel()
         vm.load()

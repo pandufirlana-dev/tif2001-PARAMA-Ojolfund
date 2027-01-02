@@ -8,11 +8,14 @@ import com.ojolfund.app.data.remote.dto.MessageResponse
 import com.ojolfund.app.data.remote.dto.RegisterRequest
 import com.ojolfund.app.data.remote.dto.RegisterResponse
 import com.ojolfund.app.data.remote.dto.UpdateMeRequest
+import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Part
 
 /** Path endpoint autentikasi, dipakai bersama oleh [AuthApiService] dan [AuthInterceptor]. */
 object AuthEndpoints {
@@ -20,6 +23,7 @@ object AuthEndpoints {
     const val LOGIN = "auth/login"
     const val ME = "auth/me"
     const val PASSWORD = "auth/password"
+    const val AVATAR = "auth/me/avatar"
 }
 
 /**
@@ -44,4 +48,9 @@ interface AuthApiService {
     /** Sandi lama salah dibalas 400 (bukan 401) agar tidak dianggap sesi habis. */
     @PUT(AuthEndpoints.PASSWORD)
     suspend fun changePassword(@Body body: ChangePasswordRequest): Response<MessageResponse>
+
+    /** multipart/form-data dengan satu berkas pada field `avatar` (JPEG, PNG, atau WebP, maks. 2 MB). */
+    @Multipart
+    @POST(AuthEndpoints.AVATAR)
+    suspend fun uploadAvatar(@Part avatar: MultipartBody.Part): Response<MeResponse>
 }

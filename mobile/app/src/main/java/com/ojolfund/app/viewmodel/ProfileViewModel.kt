@@ -16,6 +16,7 @@ import com.ojolfund.app.data.repository.AuthResult
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Data akun untuk layar Profil. Null = belum tersimpan (sesi lama sebelum fitur ini, atau belum login). */
@@ -41,16 +42,24 @@ class ProfileViewModel(private val repository: AuthRepository, private val setti
         }
     }
 
-    /** Simpan nama, nomor WhatsApp, dan area ke server. Foto tetap di HP ini (server hanya menerima tautan https). */
-    fun saveProfile(name: String, phone: String, area: String, avatarChanged: Boolean, onResult: (String?) -> Unit) {
+    /** Simpan nama, nomor WhatsApp, dan area ke server; [avatarJpeg] (bila ada) diunggah setelahnya. */
+    fun saveProfile(name: String, phone: String, area: String, avatarJpeg: ByteArray?, onResult: (String?) -> Unit) {
         viewModelScope.launch {
             when (val result = repository.updateMe(name, phone, area)) {
+                is AuthResult.Failure -> onResult(result.message)
                 is AuthResult.Success -> {
                     cacheContact(result.data)
-                    if (avatarChanged) settingsStore.update { it.copy(avatarVersion = System.currentTimeMillis()) }
-                    onResult(null)
+                    if (avatarJpeg == null) return@launch onResult(null)
+                    when (val upload = repository.uploadAvatar(avatarJpeg)) {
+                        is AuthResult.Success -> {
+                            cacheContact(upload.data)
+                            settingsStore.update { it.copy(avatarVersion = System.currentTimeMillis()) }
+                            onResult(null)
+                        }
+                        is AuthResult.Failure ->
+                            onResult("Profil tersimpan, tetapi foto gagal diunggah: ${upload.message}")
+                    }
                 }
-                is AuthResult.Failure -> onResult(result.message)
             }
         }
     }
@@ -63,7 +72,13 @@ class ProfileViewModel(private val repository: AuthRepository, private val setti
     }
 
     private suspend fun cacheContact(user: UserDto) {
-        settingsStore.update { it.copy(phone = user.phone.orEmpty(), area = user.areaNarik.orEmpty()) }
+        settingsStore.update {
+            it.copy(
+                phone = user.phone.orEmpty(),
+                area = user.areaNarik.orEmpty(),
+                avatarUrl = user.avatarUrl.orEmpty()
+            )
+        }
     }
 
     /** Hapus pengaturan lokal saat keluar akun agar tidak terbawa ke akun berikutnya. */

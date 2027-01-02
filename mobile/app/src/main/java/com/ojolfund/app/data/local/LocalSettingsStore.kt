@@ -12,19 +12,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 /**
- * Pengaturan di HP ini. Nomor WhatsApp dan area hanyalah salinan dari server (`/auth/me`); foto, platform,
- * komisi, target harian, dan penanda onboarding belum punya kolom di backend.
+ * Pengaturan di HP ini. Nomor WhatsApp, area, dan tautan foto hanyalah salinan dari server (`/auth/me`);
+ * platform, komisi, hemat data, dan penanda onboarding belum punya kolom di backend.
  */
 data class LocalSettings(
     val phone: String = "",
     val area: String = "",
     val avatarVersion: Long = 0,
+    val avatarUrl: String = "",
     val platforms: Set<String> = setOf("gojek", "grab", "maxim"),
     val commissionGojek: Int = 20,
     val commissionGrab: Int = 20,
     val commissionMaxim: Int = 15,
     val saveData: Boolean = true,
-    val dailyTarget: Long = 150_000,
     val onboardingDone: Boolean = false
 )
 
@@ -43,12 +43,12 @@ class LocalSettingsStore(context: Context) {
             p[PHONE] = s.phone
             p[AREA] = s.area
             p[AVATAR] = s.avatarVersion
+            p[AVATAR_URL] = s.avatarUrl
             p[PLATFORMS] = s.platforms.joinToString(",")
             p[COMM_GOJEK] = s.commissionGojek
             p[COMM_GRAB] = s.commissionGrab
             p[COMM_MAXIM] = s.commissionMaxim
             p[SAVE_DATA] = s.saveData
-            p[DAILY_TARGET] = s.dailyTarget
             p[ONBOARDING] = s.onboardingDone
         }
     }
@@ -59,12 +59,12 @@ class LocalSettingsStore(context: Context) {
             phone = this[PHONE] ?: d.phone,
             area = this[AREA] ?: d.area,
             avatarVersion = this[AVATAR] ?: d.avatarVersion,
+            avatarUrl = this[AVATAR_URL] ?: d.avatarUrl,
             platforms = this[PLATFORMS]?.split(',')?.filter { it.isNotBlank() }?.toSet() ?: d.platforms,
             commissionGojek = this[COMM_GOJEK] ?: d.commissionGojek,
             commissionGrab = this[COMM_GRAB] ?: d.commissionGrab,
             commissionMaxim = this[COMM_MAXIM] ?: d.commissionMaxim,
             saveData = this[SAVE_DATA] ?: d.saveData,
-            dailyTarget = this[DAILY_TARGET] ?: d.dailyTarget,
             onboardingDone = this[ONBOARDING] ?: d.onboardingDone
         )
     }
@@ -78,12 +78,12 @@ class LocalSettingsStore(context: Context) {
         val PHONE = stringPreferencesKey("phone")
         val AREA = stringPreferencesKey("area")
         val AVATAR = longPreferencesKey("avatar_version")
+        val AVATAR_URL = stringPreferencesKey("avatar_url")
         val PLATFORMS = stringPreferencesKey("platforms")
         val COMM_GOJEK = intPreferencesKey("comm_gojek")
         val COMM_GRAB = intPreferencesKey("comm_grab")
         val COMM_MAXIM = intPreferencesKey("comm_maxim")
         val SAVE_DATA = booleanPreferencesKey("save_data")
-        val DAILY_TARGET = longPreferencesKey("daily_target")
         val ONBOARDING = booleanPreferencesKey("onboarding_done")
     }
 }

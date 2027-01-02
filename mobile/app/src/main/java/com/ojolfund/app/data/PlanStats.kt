@@ -1,5 +1,6 @@
 package com.ojolfund.app.data
 
+import androidx.compose.foundation.layout.size
 import com.ojolfund.app.data.remote.dto.BillDto
 import java.util.Calendar
 
@@ -33,6 +34,13 @@ fun nextDueDate(day: Int, nowMillis: Long): String {
     return wibDateParam(c.timeInMillis)
 }
 
+/** Setoran otomatis dana darurat: [percent] persen dari pemasukan, dibulatkan; 0 bila tanpa pemasukan atau persen. */
+fun autoSaveAmount(income: Long, percent: Int): Long =
+    if (income <= 0 || percent <= 0) 0 else (income * percent + HALF_PERCENT) / PERCENT
+
+private const val PERCENT = 100L
+private const val HALF_PERCENT = 50L
+
 /** Hari dalam bulan dari `due_date` server, atau null bila kosong. */
 fun BillDto.dueDay(): Int? = dueDate?.takeIf { it.length >= DATE_LENGTH }?.substring(DAY_START)?.toIntOrNull()
 
@@ -40,3 +48,16 @@ private const val DATE_LENGTH = 10
 private const val DAY_START = 8
 
 val ENVELOPE_ICONS = listOf("bbm", "servis", "makan", "rumah", "pulsa", "lainnya")
+
+private const val REMIND_HOUR = 8
+
+/** Waktu (ms) pengingat tagihan: 08.00 WIB pada hari jatuh tempo dikurangi [remindDays]; null bila tanggal rusak. */
+fun reminderTriggerMillis(dueDate: String, remindDays: Int): Long? {
+    val parts = dueDate.take(DATE_LENGTH).split('-').mapNotNull(String::toIntOrNull)
+    if (parts.size != 3) return null
+    val c = wibCalendar(0L)
+    c.clear()
+    c.set(parts[0], parts[1] - 1, parts[2], REMIND_HOUR, 0, 0)
+    c.add(Calendar.DAY_OF_MONTH, -remindDays)
+    return c.timeInMillis
+}

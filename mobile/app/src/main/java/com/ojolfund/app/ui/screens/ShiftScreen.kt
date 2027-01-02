@@ -120,6 +120,7 @@ fun ShiftScreen(
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var confirmFinish by remember { mutableStateOf(false) }
     var showStart by remember { mutableStateOf(false) }
+    var endOdometer by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         vm.load()
         vehicleVm.load()
@@ -182,7 +183,10 @@ fun ShiftScreen(
                         onSetTarget = onSetTarget,
                         onHistory = onHistory,
                         onPause = { vm.act(if (state.isPaused) ShiftAction.RESUME else ShiftAction.PAUSE, report) },
-                        onFinish = { confirmFinish = true }
+                        onFinish = {
+                            endOdometer = (active.startOdometerKm ?: 0L).takeIf { it > 0 }?.toString().orEmpty()
+                            confirmFinish = true
+                        }
                     )
                 }
             }
@@ -192,20 +196,47 @@ fun ShiftScreen(
     if (confirmFinish && active != null) {
         val elapsed = formatClock(state.elapsedSeconds(now))
         val net = (state.activeTotals ?: active).profit
+        val startKm = active.startOdometerKm
+        val endKm = endOdometer.toLongOrNull()
+        val odoError = when {
+            endOdometer.isNotEmpty() && endKm == null -> "Isi angka"
+            endKm != null && startKm != null && endKm < startKm -> "Minimal odometer awal ($startKm km)"
+            else -> null
+        }
+        val vehicle = vehicles.vehicles.firstOrNull { it.id == active.vehicleId }
         AlertDialog(
             onDismissRequest = { confirmFinish = false },
             title = { Text("Selesaikan shift?", fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    "Durasi narik $elapsed. Untung bersih shift ini ${formatRupiah(net)}. " +
-                        "Data masuk ke riwayat shift dan laporan."
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        "Durasi narik $elapsed. Untung bersih shift ini ${formatRupiah(net)}. " +
+                            "Data masuk ke riwayat shift dan laporan."
+                    )
+                    FormField(
+                        label = "Odometer Akhir (opsional)",
+                        value = endOdometer,
+                        onValueChange = { endOdometer = it.filter(Char::isDigit).take(MAX_ODO_DIGITS) },
+                        suffix = "km",
+                        keyboardType = KeyboardType.Number,
+                        error = odoError
+                    )
+                }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    confirmFinish = false
-                    vm.act(ShiftAction.FINISH, report)
-                }) { Text("Selesaikan", color = OjolColors.ShiftRed, fontWeight = FontWeight.Bold) }
+                TextButton(
+                    enabled = odoError == null,
+                    onClick = {
+                        confirmFinish = false
+                        vm.act(ShiftAction.FINISH, { result ->
+                            report(result)
+                            val bump = vehicle?.takeIf { endKm != null && endKm > it.odometerKm }
+                            if (result is SaveResult.Success && bump != null && endKm != null) {
+                                vehicleVm.updateOdometer(bump, endKm)
+                            }
+                        }, endKm)
+                    }
+                ) { Text("Selesaikan", color = OjolColors.ShiftRed, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
                 TextButton(onClick = { confirmFinish = false }) { Text("Batal", color = OjolColors.TextVariant) }

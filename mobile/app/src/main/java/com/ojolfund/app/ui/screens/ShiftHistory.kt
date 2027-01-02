@@ -164,7 +164,8 @@ private fun ShiftHistoryItem(shift: ShiftDto, onClick: () -> Unit) {
                 )
                 Text(shiftClockRange(shift), style = OjolText.BodySm, color = OjolColors.TextVariant)
                 Text(
-                    "${shift.orderCount} Order  |  ${formatDuration(shift.durationSeconds)}",
+                    "${shift.orderCount} Order  |  ${formatDuration(shift.durationSeconds)}" +
+                        (shift.distanceKm?.let { "  |  $it km" } ?: ""),
                     style = OjolText.BodySm,
                     color = OjolColors.TextVariant
                 )
@@ -241,6 +242,7 @@ fun ShiftDetailScreen(vm: ShiftViewModel, vehicleVm: VehicleViewModel, shiftId: 
                     DetailLine("Potongan Platform", "-" + formatRupiah(shift.commissionTotal))
                     DetailLine("Pengeluaran", "-" + formatRupiah(shift.expenseTotal))
                     DetailLine("Total Order", "${shift.orderCount}")
+                    shift.distanceKm?.let { DetailLine("Jarak Tempuh", "$it km") }
                     if (shift.startCapital > 0) DetailLine("Modal Awal", formatRupiah(shift.startCapital))
                     shift.activePlatforms.orEmpty().takeIf { it.isNotEmpty() }?.let { list ->
                         DetailLine("Platform", list.joinToString(", ") { platformLabel(it) })
@@ -255,6 +257,9 @@ fun ShiftDetailScreen(vm: ShiftViewModel, vehicleVm: VehicleViewModel, shiftId: 
                     )
                     shift.startOdometerKm?.let {
                         Text("Odo awal $it km", style = OjolText.BodySm, color = OjolColors.TextVariant)
+                    }
+                    shift.endOdometerKm?.let {
+                        Text("Odo akhir $it km", style = OjolText.BodySm, color = OjolColors.TextVariant)
                     }
                 }
                 Text(

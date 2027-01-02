@@ -10,6 +10,10 @@ object AuthValidator {
 
     const val MIN_PASSWORD_LENGTH = 8
     const val MIN_NAME_LENGTH = 2
+
+    /** Batas bcrypt di server: dihitung dalam byte UTF-8, bukan jumlah karakter. */
+    const val MAX_PASSWORD_BYTES = 72
+
     private val PHONE_REGEX = Regex("""^\+?\d{8,15}$""")
 
     private val EMAIL_REGEX = Regex("^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
@@ -36,6 +40,7 @@ object AuthValidator {
     fun validateNewPassword(password: String): String? = when {
         password.isEmpty() -> "Kata sandi wajib diisi"
         password.length < MIN_PASSWORD_LENGTH -> "Kata sandi minimal $MIN_PASSWORD_LENGTH karakter"
+        password.toByteArray().size > MAX_PASSWORD_BYTES -> "Kata sandi maksimal $MAX_PASSWORD_BYTES byte"
         else -> null
     }
 

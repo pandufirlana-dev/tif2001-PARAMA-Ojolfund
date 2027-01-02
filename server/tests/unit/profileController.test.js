@@ -99,7 +99,7 @@ describe('PUT /auth/password', () => {
     [{ current_password: 'lamapassword', new_password: 'pendek' }, 'Password minimal 8 karakter'],
     [
       { current_password: 'lamapassword', new_password: 'x'.repeat(73) },
-      'Password maksimal 72 karakter',
+      'Password maksimal 72 byte',
     ],
     [
       { current_password: 'samasama12', new_password: 'samasama12' },

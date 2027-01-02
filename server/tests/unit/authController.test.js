@@ -37,7 +37,7 @@ describe('register', () => {
     expect(res.status).toHaveBeenCalledWith(400);
   });
 
-    test('password bukan string → 400', async () => {
+  test('password bukan string → 400', async () => {
     const res = createRes();
     await register({ body: { ...body, password: ['x'] } }, res);
     expect(res.status).toHaveBeenCalledWith(400);
@@ -49,6 +49,25 @@ describe('register', () => {
     await register({ body: { ...body, password: 'a'.repeat(73) } }, res);
     expect(res.status).toHaveBeenCalledWith(400);
     expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('email di-trim dan di-lowercase sebelum disimpan', async () => {
+    pool.query.mockResolvedValue({ rows: [{ id: 'uuid-1' }] });
+    const res = createRes();
+    await register({ body: { ...body, email: '  Tester@Example.COM ' } }, res);
+    expect(res.status).toHaveBeenCalledWith(201);
+    expect(pool.query.mock.calls[0][1][1]).toBe('tester@example.com');
+  });
+
+  test('nama hanya spasi → 400, nama disimpan tanpa spasi tepi', async () => {
+    const bad = createRes();
+    await register({ body: { ...body, name: '   ' } }, bad);
+    expect(bad.status).toHaveBeenCalledWith(400);
+    expect(pool.query).not.toHaveBeenCalled();
+
+    pool.query.mockResolvedValue({ rows: [{ id: 'uuid-1' }] });
+    await register({ body: { ...body, name: '  Budi  ' } }, createRes());
+    expect(pool.query.mock.calls[0][1][0]).toBe('Budi');
   });
 
   test('berhasil → 201, password disimpan sebagai hash', async () => {
@@ -127,6 +146,14 @@ describe('login', () => {
     expect(payload.user.password).toBeUndefined();
   });
 
+  test('email dicari dalam bentuk trim + lowercase', async () => {
+    pool.query.mockResolvedValue({ rows: [storedUser] });
+    const res = createRes();
+    await login({ body: { ...credentials, email: ' TESTER@Example.com ' } }, res);
+    expect(pool.query.mock.calls[0][1]).toEqual(['tester@example.com']);
+    expect(res.status).toHaveBeenCalledWith(200);
+  });
+
   test('error database → 500', async () => {
     pool.query.mockRejectedValue(new Error('db down'));
     const res = createRes();
@@ -134,7 +161,7 @@ describe('login', () => {
     expect(res.status).toHaveBeenCalledWith(500);
   });
 
-    test('password bukan string → 400', async () => {
+  test('password bukan string → 400', async () => {
     const res = createRes();
     await login({ body: { email: 'a@b.com', password: [1] } }, res);
     expect(res.status).toHaveBeenCalledWith(400);

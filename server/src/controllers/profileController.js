@@ -79,7 +79,7 @@ const changePassword = async (req, res) => {
   }
   if (next.length < 8) return res.status(400).json({ message: 'Password minimal 8 karakter' });
   if (Buffer.byteLength(next) > 72) {
-    return res.status(400).json({ message: 'Password maksimal 72 karakter' });
+    return res.status(400).json({ message: 'Password maksimal 72 byte' });
   }
   if (next === current) {
     return res.status(400).json({ message: 'Kata sandi baru harus berbeda dari yang lama' });

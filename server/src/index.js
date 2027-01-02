@@ -10,6 +10,12 @@ const transactionRoutes = require('./routes/transactionRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const resourceRoutes = require('./routes/resourceRoutes');
 
+// Produksi tidak boleh jalan dengan rahasia JWT kosong/pendek (mis. nilai contoh .env.example).
+if (process.env.NODE_ENV === 'production' && (process.env.JWT_SECRET || '').length < 32) {
+  console.error('JWT_SECRET wajib diisi minimal 32 karakter di production');
+  process.exit(1);
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', 1); // wajib di Render, kalau tidak semua user dianggap satu IP

@@ -27,7 +27,7 @@ Semua request dan respons berformat JSON (`Content-Type: application/json`).
 | -------- | ------ | ----- | ----------------------------------------------------- |
 | name     | string | Ya    | Tidak boleh kosong, maksimal 100 karakter             |
 | email    | string | Ya    | Format email valid, harus unik, maksimal 150 karakter |
-| password | string | Ya    | 8 sampai 72 karakter (batas bcrypt)                   |
+| password | string | Ya    | 8 karakter sampai 72 byte (batas bcrypt)                   |
 
 Semua field harus bertipe teks (string).
 
@@ -53,7 +53,7 @@ Semua field harus bertipe teks (string).
 | 400    | Ada field kosong                                       | `{ "message": "Name, email, dan password wajib diisi" }`                   |
 | 400    | Field bukan teks                                       | `{ "message": "Name, email, dan password harus berupa teks" }`             |
 | 400    | Name lebih dari 100 atau email lebih dari 150 karakter | `{ "message": "Name maksimal 100 dan email maksimal 150 karakter" }`       |
-| 400    | Password lebih dari 72 karakter                        | `{ "message": "Password maksimal 72 karakter" }`                           |
+| 400    | Password lebih dari 72 byte                            | `{ "message": "Password maksimal 72 byte" }`                               |
 | 400    | Format email tidak valid                               | `{ "message": "Format email tidak valid" }`                                |
 | 400    | Password kurang dari 8 karakter                        | `{ "message": "Password minimal 8 karakter" }`                             |
 | 409    | Email sudah terdaftar                                  | `{ "message": "Email sudah terdaftar" }`                                   |

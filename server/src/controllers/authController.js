@@ -3,21 +3,27 @@ const { hashPassword, comparePassword } = require('../utils/password');
 const { generateToken } = require('../utils/token');
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const isText = (v) => typeof v === 'string';
+const normEmail = (v) => v.trim().toLowerCase(); // A@x.com dan a@x.com = satu akun
 
 const register = async (req, res) => {
-  const { name, email, password } = req.body;
+  const { name: rawName, email: rawEmail, password } = req.body;
 
-  if (!name || !email || !password) {
+  if (!rawName || !rawEmail || !password) {
     return res.status(400).json({ message: 'Name, email, dan password wajib diisi' });
   }
-    if (!isText(name) || !isText(email) || !isText(password)) {
+  if (!isText(rawName) || !isText(rawEmail) || !isText(password)) {
     return res.status(400).json({ message: 'Name, email, dan password harus berupa teks' });
   }
-  if (name.trim().length > 100 || email.length > 150) {
+  const name = rawName.trim();
+  const email = normEmail(rawEmail);
+  if (!name) {
+    return res.status(400).json({ message: 'Name wajib diisi' });
+  }
+  if (name.length > 100 || email.length > 150) {
     return res.status(400).json({ message: 'Name maksimal 100 dan email maksimal 150 karakter' });
   }
   if (Buffer.byteLength(password) > 72) {
-    return res.status(400).json({ message: 'Password maksimal 72 karakter' });
+    return res.status(400).json({ message: 'Password maksimal 72 byte' });
   }
   if (!EMAIL_REGEX.test(email)) {
     return res.status(400).json({ message: 'Format email tidak valid' });
@@ -45,14 +51,15 @@ const register = async (req, res) => {
 };
 
 const login = async (req, res) => {
-  const { email, password } = req.body;
+  const { email: rawEmail, password } = req.body;
 
-  if (!email || !password) {
+  if (!rawEmail || !password) {
     return res.status(400).json({ message: 'Email dan password wajib diisi' });
   }
-  if (!isText(email) || !isText(password)) {
+  if (!isText(rawEmail) || !isText(password)) {
     return res.status(400).json({ message: 'Email dan password harus berupa teks' });
   }
+  const email = normEmail(rawEmail);
   try {
     const result = await pool.query('SELECT * FROM users WHERE email = $1', [email]);
     const user = result.rows[0];

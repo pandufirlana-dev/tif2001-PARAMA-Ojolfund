@@ -125,3 +125,59 @@ describe('total transaksi per shift', () => {
     expect(created.json.mock.calls[0][0].data.profit).toBeUndefined();
   });
 });
+
+describe('odometer akhir shift', () => {
+  const doneRow = {
+    id: SID,
+    started_at: '2026-12-01T00:00:00Z',
+    ended_at: '2026-12-01T02:00:00Z',
+    paused_total_seconds: 0,
+    paused_at: null,
+    start_odometer_km: 1000,
+    end_odometer_km: 1042,
+  };
+
+  test('finish membawa end_odometer_km sebagai $3 dan menghitung distance_km', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [doneRow] });
+    const res = createRes();
+    await finish(req({ params: { id: SID }, body: { end_odometer_km: 1042 } }), res);
+    expect(pool.query.mock.calls[0][1]).toEqual([SID, UID, 1042]);
+    expect(res.json.mock.calls[0][0].data).toMatchObject({
+      end_odometer_km: 1042,
+      distance_km: 42,
+    });
+  });
+
+  test('finish tanpa body tetap jalan ($3 null); nilai tidak valid → 400 tanpa query', async () => {
+    pool.query.mockResolvedValueOnce({ rows: [{ ...doneRow, end_odometer_km: null }] });
+    const ok = createRes();
+    await finish(req({ params: { id: SID } }), ok);
+    expect(pool.query.mock.calls[0][1]).toEqual([SID, UID, null]);
+    expect(ok.json.mock.calls[0][0].data.distance_km).toBeNull();
+
+    pool.query.mockClear();
+    const bad = createRes();
+    await finish(req({ params: { id: SID }, body: { end_odometer_km: -5 } }), bad);
+    expect(bad.status).toHaveBeenCalledWith(400);
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  test('odometer akhir < awal: ditolak database (23514) → 400; PUT juga ditolak sebelum query', async () => {
+    pool.query.mockRejectedValueOnce(Object.assign(new Error('check'), { code: '23514' }));
+    const res = createRes();
+    await finish(req({ params: { id: SID }, body: { end_odometer_km: 10 } }), res);
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({
+      message: 'Odometer akhir tidak boleh lebih kecil dari odometer awal',
+    });
+
+    pool.query.mockClear();
+    const put = createRes();
+    await shifts.update(
+      req({ params: { id: SID }, body: { start_odometer_km: 100, end_odometer_km: 50 } }),
+      put,
+    );
+    expect(put.status).toHaveBeenCalledWith(400);
+    expect(pool.query).not.toHaveBeenCalled();
+  });
+});

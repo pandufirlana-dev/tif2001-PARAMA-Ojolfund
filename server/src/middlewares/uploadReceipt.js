@@ -16,8 +16,8 @@ const upload = multer({
   },
 });
 
-const uploadReceipt = (req, res, next) => {
-  upload.single('receipt')(req, res, (err) => {
+const makeUpload = (field) => (req, res, next) => {
+  upload.single(field)(req, res, (err) => {
     if (!err) return next();
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(400).json({ message: 'Ukuran berkas maksimal 2 MB' });
@@ -26,10 +26,11 @@ const uploadReceipt = (req, res, next) => {
       return res.status(400).json({ message: 'Tipe berkas harus JPEG, PNG, atau WebP' });
     }
     if (err.code === 'LIMIT_UNEXPECTED_FILE') {
-      return res.status(400).json({ message: 'Nama field berkas harus "receipt"' });
+      return res.status(400).json({ message: `Nama field berkas harus "${field}"` });
     }
     return next(err);
   });
 };
 
-module.exports = uploadReceipt;
+module.exports = makeUpload('receipt');
+module.exports.avatar = makeUpload('avatar');

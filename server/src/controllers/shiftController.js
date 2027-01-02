@@ -1,6 +1,6 @@
 const pool = require('../config/db');
 const serverError = require('../utils/serverError');
-const { makeCrud, isUuid, notFound } = require('../utils/resource');
+const { makeCrud, isUuid, notFound, checkField } = require('../utils/resource');
 
 // Durasi kerja bersih (detik) = (akhir - mulai) - total jeda. Akhir = selesai, atau saat jeda, atau sekarang.
 const durationSeconds = (row) => {
@@ -9,6 +9,8 @@ const durationSeconds = (row) => {
   return Math.max(0, total - row.paused_total_seconds);
 };
 
+const has = (v) => v !== null && v !== undefined;
+const ODOMETER_MSG = 'Odometer akhir tidak boleh lebih kecil dari odometer awal';
 const PLATFORMS = ['gojek', 'grab', 'maxim', 'lainnya'];
 
 // Total transaksi per shift ikut pada GET (daftar dan detail) lewat JOIN LATERAL.
@@ -51,17 +53,25 @@ const shifts = makeCrud({
     { name: 'paused_at', type: 'ts' },
     { name: 'paused_total_seconds', type: 'int', def: 0, max: 604800 },
     { name: 'start_odometer_km', type: 'int', max: 10000000 },
+    { name: 'end_odometer_km', type: 'int', max: 10000000 },
     { name: 'active_platforms', type: 'list', values: PLATFORMS },
     { name: 'start_capital', type: 'int', def: 0 },
     { name: 'notes', type: 'text', max: 500 },
   ],
-  cross: (v) =>
-    v.ended_at && v.started_at && v.ended_at < v.started_at
-      ? 'ended_at tidak boleh sebelum started_at'
-      : null,
+  cross: (v) => {
+    if (v.ended_at && v.started_at && v.ended_at < v.started_at) {
+      return 'ended_at tidak boleh sebelum started_at';
+    }
+    const both = has(v.end_odometer_km) && has(v.start_odometer_km);
+    return both && v.end_odometer_km < v.start_odometer_km ? ODOMETER_MSG : null;
+  },
   extra: (row) => ({
     is_active: !row.ended_at,
     duration_seconds: durationSeconds(row),
+    distance_km:
+      has(row.end_odometer_km) && has(row.start_odometer_km)
+        ? row.end_odometer_km - row.start_odometer_km
+        : null,
     ...totals(row),
   }),
 });
@@ -88,7 +98,7 @@ const ACTIONS = {
     'AND paused_at IS NOT NULL',
   ],
   finish: [
-    `paused_total_seconds = paused_total_seconds + COALESCE(${PAUSED_SECONDS}, 0), paused_at = NULL, ended_at = NOW()`,
+    `paused_total_seconds = paused_total_seconds + COALESCE(${PAUSED_SECONDS}, 0), paused_at = NULL, ended_at = NOW(), end_odometer_km = COALESCE($3::int, end_odometer_km)`,
     '',
   ],
 };
@@ -96,11 +106,19 @@ const ACTIONS = {
 const act = (name) => async (req, res) => {
   if (!isUuid(req.params.id)) return res.status(400).json({ message: 'ID tidak valid' });
   const [set, guard] = ACTIONS[name];
+  const params = [req.params.id, req.user.id];
+  if (name === 'finish') {
+    // Body opsional { end_odometer_km }; tanpa body shift tetap bisa diselesaikan.
+    const km = req.body && req.body.end_odometer_km;
+    const checked = checkField({ name: 'end_odometer_km', type: 'int', max: 10000000 }, km);
+    if (checked.error) return res.status(400).json({ message: checked.error });
+    params.push(checked.value);
+  }
   try {
     const result = await pool.query(
       `UPDATE shifts SET ${set}, updated_at = NOW()
        WHERE id = $1 AND user_id = $2 AND ended_at IS NULL ${guard} RETURNING *`,
-      [req.params.id, req.user.id],
+      params,
     );
     if (result.rows.length > 0) {
       return res
@@ -114,6 +132,7 @@ const act = (name) => async (req, res) => {
     if (exists.rows.length === 0) return notFound(res);
     return res.status(409).json({ message: 'Status shift tidak sesuai untuk aksi ini' });
   } catch (err) {
+    if (err.code === '23514') return res.status(400).json({ message: ODOMETER_MSG });
     return serverError(res, err);
   }
 };

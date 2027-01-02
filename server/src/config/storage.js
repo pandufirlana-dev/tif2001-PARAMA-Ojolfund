@@ -19,12 +19,9 @@ const getClient = () => {
 };
 
 // Mengunggah buffer ke Supabase Storage dan mengembalikan URL publiknya.
-// Path: receipts/<userId>/<idTransaksi>-<waktu>.<ext> (UUID acak, sulit ditebak).
-const saveReceipt = async ({ userId, transactionId, buffer, contentType, extension }) => {
+const putPublic = async (path, buffer, contentType) => {
   const supabase = getClient();
   const bucket = getBucket();
-  const path = `receipts/${userId}/${transactionId}-${Date.now()}.${extension}`;
-
   const { error } = await supabase.storage
     .from(bucket)
     .upload(path, buffer, { contentType, upsert: false });
@@ -33,6 +30,14 @@ const saveReceipt = async ({ userId, transactionId, buffer, contentType, extensi
   const { data } = supabase.storage.from(bucket).getPublicUrl(path);
   return data.publicUrl;
 };
+
+// Path: receipts/<userId>/<idTransaksi>-<waktu>.<ext> (UUID acak, sulit ditebak).
+const saveReceipt = ({ userId, transactionId, buffer, contentType, extension }) =>
+  putPublic(`receipts/${userId}/${transactionId}-${Date.now()}.${extension}`, buffer, contentType);
+
+// Path: avatars/<userId>/<waktu>.<ext>; foto lama dihapus pemanggil setelah yang baru tersimpan.
+const saveAvatar = ({ userId, buffer, contentType, extension }) =>
+  putPublic(`avatars/${userId}/${Date.now()}.${extension}`, buffer, contentType);
 
 const pathFromPublicUrl = (url) => {
   if (typeof url !== 'string') return null;
@@ -54,4 +59,4 @@ const removeReceiptByUrl = async (url) => {
   }
 };
 
-module.exports = { saveReceipt, removeReceiptByUrl, pathFromPublicUrl };
+module.exports = { saveReceipt, saveAvatar, removeReceiptByUrl, pathFromPublicUrl };

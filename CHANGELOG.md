@@ -6,6 +6,12 @@ Angka `#NN` adalah nomor Pull Request di GitHub.
 
 ## [Unreleased]
 
+### Added
+- Odometer akhir shift (`end_odometer_km`, dikirim saat `finish`) dan `distance_km` pada respons shift
+- Unggah foto profil `POST /api/v1/auth/me/avatar` ke Supabase Storage
+- `days_until_due` dan `remind_now` pada tagihan untuk pengingat H-3 di aplikasi
+- Aturan sisih otomatis dana darurat didokumentasikan (dikerjakan aplikasi lewat `POST /savings`)
+
 Rencana Sprint 2 ada di `docs/sprint1_review.md`.
 
 ## [1.0.0] - 2026-12-28

@@ -16,11 +16,13 @@ jest.mock('@supabase/supabase-js', () => ({
 
 const {
   saveReceipt,
+  saveAvatar,
   removeReceiptByUrl,
   pathFromPublicUrl,
 } = require('../../src/config/storage');
 
-const PUBLIC_URL = 'https://abc.supabase.co/storage/v1/object/public/ojolfund-media/receipts/u/t-1.jpg';
+const PUBLIC_URL =
+  'https://abc.supabase.co/storage/v1/object/public/ojolfund-media/receipts/u/t-1.jpg';
 
 beforeEach(() => {
   process.env.SUPABASE_URL = 'https://abc.supabase.co';
@@ -80,6 +82,24 @@ describe('saveReceipt', () => {
   });
 });
 
+describe('saveAvatar', () => {
+  test('path avatars/<userId>/<waktu>.<ext> di bucket yang sama', async () => {
+    mockUpload.mockResolvedValue({ error: null });
+    mockGetPublicUrl.mockReturnValue({ data: { publicUrl: PUBLIC_URL } });
+    const buffer = Buffer.from([0xff, 0xd8, 0xff]);
+
+    const url = await saveAvatar({
+      userId: 'user-1',
+      buffer,
+      contentType: 'image/jpeg',
+      extension: 'jpg',
+    });
+
+    expect(url).toBe(PUBLIC_URL);
+    expect(mockUpload.mock.calls[0][0]).toMatch(/^avatars\/user-1\/\d+\.jpg$/);
+  });
+});
+
 describe('pathFromPublicUrl', () => {
   test('mengambil path berkas dari URL publik', () => {
     expect(pathFromPublicUrl(PUBLIC_URL)).toBe('receipts/u/t-1.jpg');
@@ -90,7 +110,9 @@ describe('pathFromPublicUrl', () => {
   });
 
   test('URL dari bucket lain atau bukan teks → null', () => {
-    expect(pathFromPublicUrl('https://abc.supabase.co/storage/v1/object/public/lain/a.png')).toBeNull();
+    expect(
+      pathFromPublicUrl('https://abc.supabase.co/storage/v1/object/public/lain/a.png'),
+    ).toBeNull();
     expect(pathFromPublicUrl(null)).toBeNull();
   });
 });

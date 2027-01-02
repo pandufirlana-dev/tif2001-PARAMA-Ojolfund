@@ -16,8 +16,23 @@ const envelopes = makeCrud({
   ],
 });
 
+const DAY_MS = 86400000;
+
+// Sisa hari ke jatuh tempo (negatif = lewat) dihitung terhadap tanggal WIB; remind_now true bila
+// belum lunas dan sudah masuk jendela pengingat (remind_days_before, termasuk yang lewat tempo).
+// Server tidak mengirim notifikasi: aplikasi menjadwalkan alarm lokal memakai nilai ini.
+const billReminder = (row, now = Date.now()) => {
+  if (!row.due_date) return { days_until_due: null, remind_now: false };
+  const wib = new Date(now + 7 * 3600 * 1000);
+  const today = Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate());
+  const due = Date.UTC(row.due_date.getFullYear(), row.due_date.getMonth(), row.due_date.getDate());
+  const days = Math.round((due - today) / DAY_MS);
+  return { days_until_due: days, remind_now: !row.paid && days <= row.remind_days_before };
+};
+
 const bills = makeCrud({
   table: 'bills',
+  extra: billReminder,
   order: 'paid ASC, due_date ASC NULLS LAST, created_at ASC',
   filters: ['kind', 'paid'],
   fields: [
@@ -150,4 +165,4 @@ const addSaving = async (req, res) => {
   }
 };
 
-module.exports = { envelopes, bills, getPlan, putPlan, listSavings, addSaving };
+module.exports = { envelopes, bills, billReminder, getPlan, putPlan, listSavings, addSaving };

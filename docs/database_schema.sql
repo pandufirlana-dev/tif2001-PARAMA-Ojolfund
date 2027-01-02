@@ -202,3 +202,14 @@ ALTER TABLE plans
   ADD COLUMN IF NOT EXISTS daily_target INTEGER NOT NULL DEFAULT 0 CHECK (daily_target >= 0),
   ADD COLUMN IF NOT EXISTS emergency_percent SMALLINT NOT NULL DEFAULT 0
     CHECK (emergency_percent BETWEEN 0 AND 100);
+
+-- ===== Migrasi 008: odometer akhir shift (server/migrations/008_shift_end_odometer.sql) =====
+ALTER TABLE shifts ADD COLUMN IF NOT EXISTS end_odometer_km INTEGER CHECK (end_odometer_km >= 0);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'shifts_odometer_order') THEN
+    ALTER TABLE shifts ADD CONSTRAINT shifts_odometer_order
+      CHECK (end_odometer_km IS NULL OR start_odometer_km IS NULL OR end_odometer_km >= start_odometer_km);
+  END IF;
+END $$;

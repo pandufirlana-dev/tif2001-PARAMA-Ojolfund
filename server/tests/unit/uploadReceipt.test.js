@@ -78,3 +78,13 @@ describe('middleware uploadReceipt (pemetaan galat)', () => {
     expect(res.status).not.toHaveBeenCalled();
   });
 });
+
+describe('middleware uploadReceipt.avatar', () => {
+  test('pesan galat field menyebut "avatar"', () => {
+    mockUploadError = { code: 'LIMIT_UNEXPECTED_FILE' };
+    const res = createRes();
+    uploadReceipt.avatar({}, res, jest.fn());
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ message: 'Nama field berkas harus "avatar"' });
+  });
+});

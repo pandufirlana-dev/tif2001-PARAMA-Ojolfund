@@ -2,6 +2,8 @@ const pool = require('../config/db');
 const serverError = require('../utils/serverError');
 const { hashPassword, comparePassword } = require('../utils/password');
 const { checkField } = require('../utils/resource');
+const { detectImageType } = require('../utils/imageType');
+const { saveAvatar, removeReceiptByUrl } = require('../config/storage');
 
 const PROFILE_COLUMNS = 'id, name, email, role, phone, area_narik, avatar_url, created_at';
 
@@ -98,4 +100,43 @@ const changePassword = async (req, res) => {
   }
 };
 
-module.exports = { getMe, updateMe, changePassword };
+// POST /auth/me/avatar (multipart/form-data, field "avatar", JPEG/PNG/WebP maks. 2 MB).
+const uploadAvatar = async (req, res) => {
+  if (!req.file) return res.status(400).json({ message: 'Berkas "avatar" wajib diunggah' });
+  const image = detectImageType(req.file.buffer);
+  if (!image) {
+    return res
+      .status(400)
+      .json({ message: 'Isi berkas bukan gambar JPEG, PNG, atau WebP yang valid' });
+  }
+  try {
+    const old = await pool.query('SELECT avatar_url FROM users WHERE id = $1', [req.user.id]);
+    if (old.rows.length === 0) return accountGone(res);
+    let url;
+    try {
+      url = await saveAvatar({
+        userId: req.user.id,
+        buffer: req.file.buffer,
+        contentType: image.mime,
+        extension: image.ext,
+      });
+    } catch (err) {
+      return serverError(res, err, 'Gagal mengunggah berkas ke penyimpanan cloud');
+    }
+    const result = await pool.query(
+      `UPDATE users SET avatar_url = $1 WHERE id = $2 RETURNING ${PROFILE_COLUMNS}`,
+      [url, req.user.id],
+    );
+    await removeReceiptByUrl(old.rows[0].avatar_url);
+    return res.status(200).json({ message: 'Foto profil diperbarui', user: result.rows[0] });
+  } catch (err) {
+    return serverError(res, err);
+  }
+};
+
+module.exports = {
+  uploadAvatar,
+  getMe,
+  updateMe,
+  changePassword,
+};

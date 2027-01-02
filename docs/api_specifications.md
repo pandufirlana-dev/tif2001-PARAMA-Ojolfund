@@ -151,6 +151,12 @@ Butuh `Authorization`. Body `{ "current_password": "...", "new_password": "..." 
 
 > `GET /debug-sentry` hanya ada di luar production dan sengaja tidak menjadi bagian kontrak.
 
+## 3d. Foto profil: `POST /auth/me/avatar`
+
+Butuh `Authorization`. `multipart/form-data` dengan satu berkas pada field **`avatar`** (JPEG, PNG, atau WebP, maksimal 2 MB; isi berkas diperiksa, bukan hanya header). Berkas disimpan di Supabase Storage (`avatars/<userId>/...`) dan `avatar_url` diisi otomatis; foto lama dihapus setelah yang baru tersimpan.
+
+`200 { message: "Foto profil diperbarui", user: { ...seperti GET /auth/me } }`. Galat `400` (berkas tidak ada, bukan gambar, terlalu besar, atau nama field bukan `avatar`), `401`, `500` bila penyimpanan cloud gagal (kolom tidak berubah). Endpoint ini ikut batas laju bagian 4a.
+
 ## 4. Token JWT
 
 - Algoritma HS256 (dikunci di server), ditandatangani dengan `JWT_SECRET`.
@@ -514,11 +520,12 @@ Filter: `vehicle_id`, `date_from`, `date_to`. Satu driver hanya boleh punya **sa
 | `paused_at` | ISO 8601 | opsional |
 | `paused_total_seconds` | integer | bawaan 0 |
 | `start_odometer_km` | integer | opsional, odometer awal |
+| `end_odometer_km` | integer | opsional, odometer akhir; tidak boleh lebih kecil dari `start_odometer_km` (`400`) |
 | `active_platforms` | array | opsional, isi dari `gojek`, `grab`, `maxim`, `lainnya` |
 | `start_capital` | integer | bawaan 0, modal awal rupiah |
 | `notes` | string | opsional |
 
-Respons menambah `is_active` dan `duration_seconds` (durasi bersih tanpa jeda). Pada `GET /shifts` dan `GET /shifts/:id` ikut `income_gross`, `commission_total`, `income_net`, `expense_total`, `profit`, dan `order_count` (dihitung dari transaksi yang membawa `shift_id` shift itu). Respons POST, PUT, `pause`, `resume`, dan `finish` tidak memuatnya.
+Respons menambah `is_active`, `duration_seconds` (durasi bersih tanpa jeda), dan `distance_km` (`end_odometer_km` dikurangi `start_odometer_km`; `null` bila salah satunya kosong). Pada `GET /shifts` dan `GET /shifts/:id` ikut `income_gross`, `commission_total`, `income_net`, `expense_total`, `profit`, dan `order_count` (dihitung dari transaksi yang membawa `shift_id` shift itu). Respons POST, PUT, `pause`, `resume`, dan `finish` tidak memuatnya.
 
 Rute khusus (jam server jadi acuan; sebaiknya dipakai daripada PUT):
 
@@ -527,7 +534,7 @@ Rute khusus (jam server jadi acuan; sebaiknya dipakai daripada PUT):
 | GET | `/shifts/active` | `200 { data: shift \| null }` |
 | POST | `/shifts/:id/pause` | jeda; `409` bila sudah dijeda atau selesai |
 | POST | `/shifts/:id/resume` | lanjut (menambah `paused_total_seconds`); `409` bila tidak sedang dijeda |
-| POST | `/shifts/:id/finish` | selesai; `409` bila sudah selesai |
+| POST | `/shifts/:id/finish` | selesai; body opsional `{ "end_odometer_km": 1042 }`; `400` bila nilai tidak valid atau lebih kecil dari odometer awal; `409` bila sudah selesai |
 
 Transaksi (bagian 9) kini menerima `shift_id` (opsional, shift milik sendiri) dan mengembalikannya; `GET /transactions?shift_id=<uuid>` menyaring per shift. Via `PUT`, `shift_id` yang tidak dikirim dibiarkan (tidak bisa dilepas lewat PUT).
 
@@ -537,14 +544,16 @@ Transaksi (bagian 9) kini menerima `shift_id` (opsional, shift milik sendiri) da
 
 ## 20. Amplop dan tagihan: `/envelopes`, `/bills`
 
-`/envelopes`: `title` (wajib, maks 100), `amount` (wajib, anggaran), `spent` (bawaan 0), `icon` (opsional, maks 30, nama ikon), `opening_balance` (saldo awal, bawaan 0), `auto_save` (boolean, sisih otomatis, bawaan false), `notes`.
+`/envelopes`: `title` (wajib, maks 100), `amount` (wajib, anggaran), `spent` (bawaan 0), `icon` (opsional, maks 30, nama ikon), `opening_balance` (saldo awal, bawaan 0), `auto_save` (boolean, penanda preferensi sisih otomatis, bawaan false; server tidak bertindak atas nilainya), `notes`.
 
-`/bills` (cicilan/leasing dan tagihan; filter `kind`, `paid`): `kind` (`leasing` atau `bill`, bawaan `bill`), `name` (wajib), `amount` (wajib, >= 1), `due_date` (opsional), `paid` (boolean, bawaan false), `remaining_tenor` (opsional, sisa tenor dalam bulan, 0 s.d. 600), `remind_days_before` (pengingat berapa hari sebelum jatuh tempo, bawaan 3, 0 s.d. 30). Server hanya menyimpan nilainya; notifikasi H-3 dijadwalkan aplikasi. Urut: belum lunas dulu, jatuh tempo terdekat.
+`/bills` (cicilan/leasing dan tagihan; filter `kind`, `paid`): `kind` (`leasing` atau `bill`, bawaan `bill`), `name` (wajib), `amount` (wajib, >= 1), `due_date` (opsional), `paid` (boolean, bawaan false), `remaining_tenor` (opsional, sisa tenor dalam bulan, 0 s.d. 600), `remind_days_before` (pengingat berapa hari sebelum jatuh tempo, bawaan 3, 0 s.d. 30). Respons menambah `days_until_due` (sisa hari terhadap tanggal WIB, negatif bila lewat tempo; `null` tanpa `due_date`) dan `remind_now` (`true` bila belum lunas dan `days_until_due <= remind_days_before`, termasuk yang sudah lewat tempo). Server tidak mengirim notifikasi: aplikasi menjadwalkan alarm lokal dari nilai ini. Urut: belum lunas dulu, jatuh tempo terdekat.
 
 ## 21. Dana darurat: `GET /savings`, `POST /savings`
 
 Buku besar tambah-saja (tanpa ubah/hapus). `POST` body `{ "amount": 200000, "notes": "...", "occurred_at": "..." }`: positif = setoran, negatif = penarikan, `0` ditolak. Penarikan melebihi saldo → `400 "Saldo dana darurat tidak cukup"`. `201 { data: { id, amount, notes, occurred_at, balance } }`.
 `GET` → `{ data: { balance, entries: [50 terbaru] } }`.
+
+**Aturan sisih otomatis (dikerjakan aplikasi, bukan server):** setelah mencatat transaksi pemasukan, bila `emergency_percent` pada `GET /plan` lebih dari 0, aplikasi mengirim `POST /savings` dengan `amount = round(pemasukan × emergency_percent / 100)` dan `notes` yang menyebut transaksinya. Server tidak menyisihkan sendiri dan tidak mencegah kiriman ganda, jadi aplikasi harus mengirim satu kali per transaksi. Transaksi yang kemudian diubah atau dihapus tidak menyesuaikan setoran otomatis.
 
 ## 22. Laporan: `GET /reports`
 

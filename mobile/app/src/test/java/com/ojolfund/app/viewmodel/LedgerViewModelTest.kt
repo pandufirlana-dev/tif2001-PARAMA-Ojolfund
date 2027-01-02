@@ -8,7 +8,14 @@ import com.ojolfund.app.data.TransactionDraft
 import com.ojolfund.app.data.TransactionInput
 import com.ojolfund.app.data.TransactionPage
 import com.ojolfund.app.data.TypeFilter
+import com.ojolfund.app.data.remote.dto.BillBody
+import com.ojolfund.app.data.remote.dto.EnvelopeBody
+import com.ojolfund.app.data.remote.dto.PlanBody
+import com.ojolfund.app.data.remote.dto.PlanDto
+import com.ojolfund.app.data.remote.dto.SavingBody
+import com.ojolfund.app.data.remote.dto.SavingEntryDto
 import com.ojolfund.app.data.repository.ApiResult
+import com.ojolfund.app.data.repository.PlanRepository
 import com.ojolfund.app.data.repository.ReceiptFile
 import com.ojolfund.app.data.repository.TransactionRepository
 import com.ojolfund.app.data.toInput
@@ -85,6 +92,35 @@ private class FakeRepository : TransactionRepository {
         uploaded += id
         return ApiResult.Success(sample(id))
     }
+}
+
+/** PlanRepository palsu: hanya rencana dan setoran dana darurat yang dipakai aturan sisih otomatis. */
+private class LedgerFakePlans(percent: Int) : PlanRepository {
+    val plan = PlanDto(0, 0, 0, percent)
+    val savings = mutableListOf<SavingBody>()
+
+    override suspend fun plan(): ApiResult<PlanDto> = ApiResult.Success(plan)
+
+    override suspend fun addSaving(body: SavingBody): ApiResult<SavingEntryDto> {
+        savings += body
+        return ApiResult.Success(SavingEntryDto("s", body.amount, body.notes, null))
+    }
+
+    override suspend fun savePlan(body: PlanBody) = error("tidak dipakai")
+
+    override suspend fun envelopes() = error("tidak dipakai")
+
+    override suspend fun saveEnvelope(id: String?, body: EnvelopeBody) = error("tidak dipakai")
+
+    override suspend fun deleteEnvelope(id: String) = error("tidak dipakai")
+
+    override suspend fun bills() = error("tidak dipakai")
+
+    override suspend fun saveBill(id: String?, body: BillBody) = error("tidak dipakai")
+
+    override suspend fun deleteBill(id: String) = error("tidak dipakai")
+
+    override suspend fun savings() = error("tidak dipakai")
 }
 
 /** Unit test JVM lokal untuk [LedgerViewModel]: pemuatan, filter, paginasi, dan operasi tulis (repository palsu). */
@@ -216,6 +252,31 @@ class LedgerViewModelTest {
         assertEquals("grab", repo.created.first().platform)
         assertTrue(repo.queries.isNotEmpty())
         assertFalse(vm.saving.value)
+    }
+
+    @Test
+    fun incomeTriggersOneAutoSavingOfEmergencyPercent() = runTest(dispatcher) {
+        val plans = LedgerFakePlans(percent = 10)
+        vm = LedgerViewModel(repo, plans)
+        var created: String? = null
+
+        vm.create(TransactionDraft(isIncome = true, amount = 10_000L).toInput(), onCreated = { created = it.id })
+        advanceUntilIdle()
+
+        assertEquals("baru", created)
+        assertEquals(listOf(1_000L), plans.savings.map { it.amount })
+        assertTrue(plans.savings.single().notes.orEmpty().startsWith("Sisih otomatis"))
+    }
+
+    @Test
+    fun noAutoSavingWhenPercentIsZero() = runTest(dispatcher) {
+        val plans = LedgerFakePlans(percent = 0)
+        vm = LedgerViewModel(repo, plans)
+
+        vm.create(TransactionDraft(isIncome = true, amount = 10_000L).toInput())
+        advanceUntilIdle()
+
+        assertTrue(plans.savings.isEmpty())
     }
 
     @Test

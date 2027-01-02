@@ -76,6 +76,7 @@ import androidx.compose.ui.unit.sp
 import com.ojolfund.app.BuildConfig
 import com.ojolfund.app.data.formatRupiah
 import com.ojolfund.app.data.local.ThemeMode
+import com.ojolfund.app.data.remote.dto.PlanBody
 import com.ojolfund.app.data.timeLabel
 import com.ojolfund.app.ui.components.AmountDialog
 import com.ojolfund.app.ui.components.ChoiceChip
@@ -89,7 +90,9 @@ import com.ojolfund.app.ui.components.toast
 import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.viewmodel.LedgerViewModel
+import com.ojolfund.app.viewmodel.PlanViewModel
 import com.ojolfund.app.viewmodel.ProfileViewModel
+import com.ojolfund.app.viewmodel.SaveResult
 
 /**
  * Layar Profil. Nama dan email dari akun yang masuk; nomor WA, area, platform, komisi, dan target harian
@@ -99,6 +102,7 @@ import com.ojolfund.app.viewmodel.ProfileViewModel
 fun ProfileScreen(
     vm: ProfileViewModel,
     ledgerVm: LedgerViewModel,
+    planVm: PlanViewModel,
     onEditProfile: () -> Unit,
     onChangePassword: () -> Unit,
     onLogout: () -> Unit,
@@ -108,15 +112,19 @@ fun ProfileScreen(
     val context = LocalContext.current
     val profile by vm.profile.collectAsState()
     val settings by vm.settings.collectAsState()
+    val plan by planVm.state.collectAsState()
     val ledger by ledgerVm.list.collectAsState()
-    val avatar = rememberAvatarBitmap(settings.avatarVersion)
+    val avatar = rememberAvatarBitmap(settings.avatarVersion, settings.avatarUrl)
     var syncRequested by remember { mutableStateOf(false) }
     var lastSync by remember { mutableStateOf<String?>(null) }
     var showLogout by remember { mutableStateOf(false) }
     var showTarget by remember { mutableStateOf(false) }
     val syncing = syncRequested && ledger.loading
 
-    LaunchedEffect(Unit) { vm.refresh() }
+    LaunchedEffect(Unit) {
+        vm.refresh()
+        planVm.load()
+    }
 
     LaunchedEffect(ledger.loading) {
         if (syncRequested && !ledger.loading) {
@@ -534,7 +542,7 @@ fun ProfileScreen(
                             Text("Target Cuan Bersih", style = OjolText.LabelLg, color = OjolColors.TextPrimary)
                         }
                         Text(
-                            "${formatRupiah(settings.dailyTarget)} / hari",
+                            "${formatRupiah(plan.dailyTarget)} / hari",
                             style = OjolText.LabelLg,
                             color = OjolColors.Primary
                         )
@@ -669,9 +677,12 @@ fun ProfileScreen(
             onDismiss = { showTarget = false },
             onConfirm = { amount ->
                 showTarget = false
-                if (amount > 0) vm.updateSettings { it.copy(dailyTarget = amount) }
+                if (amount > 0) {
+                    val body = PlanBody(plan.monthlyTarget, plan.emergencyTarget, amount, plan.emergencyPercent)
+                    planVm.saveTargets(body) { if (it is SaveResult.Failure) context.toast(it.message) }
+                }
             },
-            hint = "Disimpan di HP ini."
+            hint = "Disimpan di server, sama dengan target di layar Shift dan Target."
         )
     }
 

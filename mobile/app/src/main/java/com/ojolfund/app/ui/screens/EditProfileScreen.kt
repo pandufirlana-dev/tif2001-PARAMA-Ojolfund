@@ -46,6 +46,7 @@ import com.ojolfund.app.ui.components.DetailHeader
 import com.ojolfund.app.ui.components.OjolTextField
 import com.ojolfund.app.ui.components.Pill
 import com.ojolfund.app.ui.components.PrimaryButton
+import com.ojolfund.app.ui.components.avatarJpegBytes
 import com.ojolfund.app.ui.components.rememberAvatarBitmap
 import com.ojolfund.app.ui.components.saveAvatar
 import com.ojolfund.app.ui.components.toast
@@ -57,7 +58,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Layar Edit Profil: nama, nomor WhatsApp, dan area narik disimpan lewat `PUT /auth/me`. Email hanya tampil
- * (tidak bisa diubah). Foto disimpan di HP ini karena server hanya menerima tautan https, belum unggah file.
+ * (tidak bisa diubah). Foto diunggah ke server (`POST /auth/me/avatar`) dan disalin di HP ini.
  */
 @Composable
 fun EditProfileScreen(vm: ProfileViewModel, onBack: () -> Unit) {
@@ -72,7 +73,7 @@ fun EditProfileScreen(vm: ProfileViewModel, onBack: () -> Unit) {
     var avatarTick by remember { mutableStateOf(0L) }
     var submitted by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
-    val avatar = rememberAvatarBitmap(settings.avatarVersion + avatarTick)
+    val avatar = rememberAvatarBitmap(settings.avatarVersion + avatarTick, settings.avatarUrl)
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         if (uri != null) {
@@ -189,10 +190,13 @@ fun EditProfileScreen(vm: ProfileViewModel, onBack: () -> Unit) {
                     submitted = true
                     if (AuthValidator.validateName(name) == null && AuthValidator.validatePhone(phone) == null) {
                         saving = true
-                        vm.saveProfile(name, phone, area, avatarChanged) { error ->
-                            saving = false
-                            context.toast(error ?: "Profil diperbarui")
-                            if (error == null) onBack()
+                        scope.launch {
+                            val jpeg = if (avatarChanged) avatarJpegBytes(context) else null
+                            vm.saveProfile(name, phone, area, jpeg) { error ->
+                                saving = false
+                                context.toast(error ?: "Profil diperbarui")
+                                if (error == null) onBack()
+                            }
                         }
                     }
                 }

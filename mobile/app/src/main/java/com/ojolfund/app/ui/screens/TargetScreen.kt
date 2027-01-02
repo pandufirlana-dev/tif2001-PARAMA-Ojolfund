@@ -1,5 +1,10 @@
 package com.ojolfund.app.ui.screens
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +54,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.ojolfund.app.data.daysLeftInMonth
 import com.ojolfund.app.data.dueDay
 import com.ojolfund.app.data.formatRupiah
@@ -72,6 +78,7 @@ import com.ojolfund.app.ui.theme.OjolColors
 import com.ojolfund.app.ui.theme.OjolText
 import com.ojolfund.app.viewmodel.PlanViewModel
 import com.ojolfund.app.viewmodel.SaveResult
+import kotlinx.coroutines.launch
 
 private const val PERCENT = 100
 private const val KIND_LEASING = "leasing"
@@ -105,6 +112,14 @@ fun TargetScreen(vm: PlanViewModel, actions: TargetActions) {
     var deleteEnvelope by remember { mutableStateOf<EnvelopeDto?>(null) }
     var deleteBill by remember { mutableStateOf<BillDto?>(null) }
     LaunchedEffect(Unit) { vm.load() }
+    val askNotification = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(state.bills.isNotEmpty()) {
+        val needed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            state.bills.isNotEmpty() &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        if (needed) askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
     val report: (SaveResult) -> Unit = { if (it is SaveResult.Failure) context.toast(it.message) }
     val now = System.currentTimeMillis()
     val empty = state.loaded &&

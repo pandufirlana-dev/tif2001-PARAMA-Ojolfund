@@ -16,10 +16,13 @@ import com.ojolfund.app.data.TagKind
 import com.ojolfund.app.data.Transaction
 import com.ojolfund.app.data.TransactionInput
 import com.ojolfund.app.data.TypeFilter
+import com.ojolfund.app.data.autoSaveAmount
 import com.ojolfund.app.data.expenseInput
 import com.ojolfund.app.data.fuelInput
 import com.ojolfund.app.data.orderInput
+import com.ojolfund.app.data.remote.dto.SavingBody
 import com.ojolfund.app.data.repository.ApiResult
+import com.ojolfund.app.data.repository.PlanRepository
 import com.ojolfund.app.data.repository.ReceiptFile
 import com.ojolfund.app.data.repository.TransactionRepository
 import kotlinx.coroutines.Job
@@ -57,7 +60,10 @@ sealed interface SaveResult {
  * Buku kas yang membaca dan menulis ke API transaksi (CRUD, pencarian, filter, dan paginasi dikerjakan server).
  * Data tidak lagi disimpan di memori: setiap perubahan dikirim ke server lalu daftar dimuat ulang.
  */
-class LedgerViewModel(private val repository: TransactionRepository) : ViewModel() {
+private const val AUTO_SAVE_NOTE_MAX = 200
+
+class LedgerViewModel(private val repository: TransactionRepository, private val plans: PlanRepository? = null) :
+    ViewModel() {
 
     private val _list = MutableStateFlow(LedgerListState())
     val list: StateFlow<LedgerListState> = _list.asStateFlow()
@@ -175,8 +181,34 @@ class LedgerViewModel(private val repository: TransactionRepository) : ViewModel
     }
 
     /** Tambah transaksi; bila ada [receipt], foto diunggah setelah transaksi tersimpan. */
-    fun create(input: TransactionInput, receipt: ReceiptFile? = null, onResult: (SaveResult) -> Unit = {}) {
-        save(receipt, onResult) { repository.create(input.copy(shiftId = input.shiftId ?: activeShiftId)) }
+    fun create(
+        input: TransactionInput,
+        receipt: ReceiptFile? = null,
+        onCreated: (Transaction) -> Unit = {},
+        onResult: (SaveResult) -> Unit = {}
+    ) {
+        val request: suspend () -> ApiResult<Transaction> = {
+            val saved = repository.create(input.copy(shiftId = input.shiftId ?: activeShiftId))
+            if (saved is ApiResult.Success) {
+                onCreated(saved.data)
+                viewModelScope.launch { autoSave(saved.data) }
+            }
+            saved
+        }
+        save(receipt, onResult, request)
+    }
+
+    /**
+     * Aturan sisih otomatis dari backend: setelah pemasukan tercatat, kirim satu `POST /savings` sebesar
+     * `emergency_percent` dari pemasukan itu. Server tidak menyisihkan sendiri dan tidak mencegah kiriman ganda,
+     * jadi hanya dipanggil sekali per transaksi baru. Gagal diam-diam: transaksinya sendiri sudah tersimpan.
+     */
+    private suspend fun autoSave(tx: Transaction) {
+        val repo = plans ?: return
+        if (!tx.isIncome) return
+        val percent = (repo.plan() as? ApiResult.Success)?.data?.emergencyPercent ?: return
+        val amount = autoSaveAmount(tx.amount, percent)
+        if (amount > 0) repo.addSaving(SavingBody(amount, "Sisih otomatis dari ${tx.title}".take(AUTO_SAVE_NOTE_MAX)))
     }
 
     /** Ubah transaksi [id]; bila ada [receipt], foto baru menggantikan foto lama. */
@@ -219,8 +251,9 @@ class LedgerViewModel(private val repository: TransactionRepository) : ViewModel
         amount: Long,
         method: String,
         station: String,
+        onCreated: (Transaction) -> Unit = {},
         onResult: (SaveResult) -> Unit = {}
-    ) = create(fuelInput(fuelLabel, liters, amount, method, station), onResult = onResult)
+    ) = create(fuelInput(fuelLabel, liters, amount, method, station), onCreated = onCreated, onResult = onResult)
 
     /** Mengosongkan data saat keluar akun agar transaksi pengguna lama tidak terlihat oleh pengguna berikutnya. */
     fun clear() {
@@ -268,7 +301,7 @@ class LedgerViewModel(private val repository: TransactionRepository) : ViewModel
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as OjolFundApplication
-                LedgerViewModel(app.container.transactionRepository)
+                LedgerViewModel(app.container.transactionRepository, app.container.planRepository)
             }
         }
     }

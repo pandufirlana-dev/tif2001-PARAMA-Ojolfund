@@ -80,4 +80,12 @@ class AuthValidatorTest {
         assertEquals("Nomor harus 8 sampai 15 digit, boleh diawali +", AuthValidator.validatePhone("0812"))
         assertEquals("Nomor harus 8 sampai 15 digit, boleh diawali +", AuthValidator.validatePhone("08 1234 5678"))
     }
+
+    @Test
+    fun newPasswordLimitIsCountedInBytesLikeTheServer() {
+        assertNull(AuthValidator.validateNewPassword("a".repeat(72)))
+        assertEquals("Kata sandi maksimal 72 byte", AuthValidator.validateNewPassword("a".repeat(73)))
+        // 40 karakter tetapi 80 byte: lolos hitungan karakter, ditolak server.
+        assertEquals("Kata sandi maksimal 72 byte", AuthValidator.validateNewPassword("é".repeat(40)))
+    }
 }

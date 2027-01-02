@@ -187,16 +187,26 @@ Jalankan dari folder `mobile/`:
 2. Untuk login ke backend lokal, jalankan server (`server/`, port 5000). Emulator mengakses host lewat `http://10.0.2.2:5000/api/v1/` (`BuildConfig.BASE_URL`).
 3. Jalankan Gradle dari terminal Android Studio di dalam folder `mobile/`.
 
-## 13. Pemetaan ke Backend (migrasi 006)
+## 13. Pemetaan ke Backend (migrasi 006 dan 008)
 
 | Fitur layar | Endpoint dan kolom |
 |---|---|
-| Edit profil, ubah kata sandi | `PUT /auth/me` (name, phone, area_narik, avatar_url), `PUT /auth/password` |
+| Edit profil, ubah kata sandi | `PUT /auth/me` (name, phone, area_narik), `PUT /auth/password` |
+| Foto profil | `POST /auth/me/avatar` (multipart, field `avatar`, JPEG di bawah 2 MB dari `avatarJpegBytes`); foto diunduh dari `avatar_url` bila berkas lokal belum ada |
 | Form kendaraan | `vehicles`: manufacture_year, main_fuel, tank_capacity_l, is_primary |
 | Pengingat servis | `service-reminders`: component, estimated_cost |
 | Mulai shift | `POST /shifts`: vehicle_id, start_odometer_km, active_platforms, start_capital |
+| Selesai shift | `POST /shifts/:id/finish` dengan body opsional `end_odometer_km`; jarak tempuh dari `distance_km` |
 | Untung bersih shift | `GET /shifts`: income_gross, commission_total, income_net, expense_total, profit, order_count |
 | Transaksi per shift | `POST /transactions` mengirim `shift_id`, `GET /transactions?shift_id=` |
-| Amplop, tagihan, target | `envelopes`: icon, opening_balance, auto_save; `bills`: remaining_tenor, remind_days_before; `PUT /plan`: daily_target, emergency_percent |
+| Amplop, rencana | `envelopes`: icon, opening_balance, auto_save; `PUT /plan`: daily_target, emergency_percent |
+| Tagihan dan pengingat | `bills`: remaining_tenor, remind_days_before, days_until_due, remind_now; alarm lokal di `reminder/BillReminders.kt` |
+| Sisih otomatis dana darurat | Setelah pemasukan tercatat, `POST /savings` sebesar `emergency_percent` dari pemasukan (`LedgerViewModel`), satu kali per transaksi |
+| Catatan BBM | `fuel-logs.transaction_id` diisi dengan id transaksi pengeluaran BBM yang baru dibuat |
+| Target harian di Profil | Sama dengan `plans.daily_target` (tidak lagi disimpan lokal) |
 
-Belum ada di backend, jadi belum aktif di aplikasi: unggah foto profil (hanya `avatar_url` https), logika sisih otomatis dan pengingat H-3, odometer akhir shift (jarak tempuh per shift), tautan `transaction_id` pada catatan BBM dari layar BBM, dan progres insentif platform.
+Batasan yang diketahui:
+
+- Pengingat tagihan memakai alarm hemat daya (`setAndAllowWhileIdle`): waktunya bisa bergeser, alarm hilang saat HP restart dan dipasang ulang ketika aplikasi dibuka. Butuh izin notifikasi (Android 13 ke atas), diminta di layar Target.
+- Sisih otomatis dikirim dari aplikasi, jadi bila HP offline tepat setelah transaksi tersimpan, setoran tidak terkirim. Transaksi yang diubah atau dihapus tidak menyesuaikan setoran (sesuai spesifikasi server).
+- Progres insentif platform tidak ada karena backend tidak menyediakan datanya.

@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -82,12 +83,37 @@ class ProfileViewModelTest {
         val vm = ProfileViewModel(AuthRepository(api, tokenStore), settingsStore)
 
         var error: String? = "belum"
-        vm.saveProfile(" Rafi ", "+628123456789", "Kediri ", false) { error = it }
+        vm.saveProfile(" Rafi ", "+628123456789", "Kediri ", null) { error = it }
         advanceUntilIdle()
 
         assertNull(error)
         coVerify { tokenStore.saveProfile("Rafi", "r@mail.com") }
         coVerify { settingsStore.update(any()) }
+    }
+
+    @Test
+    fun saveProfileUploadsAvatarAfterProfileAndReportsUploadFailure() = runTest(dispatcher) {
+        val tokenStore = mockk<TokenStore>(relaxed = true)
+        every { tokenStore.profileFlow } returns stored
+        val api = mockk<AuthApiService>()
+        val me = MeResponse("ok", UserDto(name = "Rafi", email = "r@mail.com", avatarUrl = "https://x/a.jpg"))
+        coEvery { api.updateMe(any()) } returns Response.success(me)
+        coEvery { api.uploadAvatar(any()) } returns Response.success(me) andThen
+            Response.error(400, """{"message":"Ukuran berkas maksimal 2 MB"}""".toResponseBody())
+        val settingsStore = mockk<LocalSettingsStore>(relaxed = true)
+        every { settingsStore.flow } returns flowOf(LocalSettings())
+        val vm = ProfileViewModel(AuthRepository(api, tokenStore), settingsStore)
+
+        var first: String? = "belum"
+        vm.saveProfile("Rafi", "", "", byteArrayOf(1, 2, 3)) { first = it }
+        advanceUntilIdle()
+        assertNull(first)
+
+        var second: String? = null
+        vm.saveProfile("Rafi", "", "", byteArrayOf(1, 2, 3)) { second = it }
+        advanceUntilIdle()
+        assertEquals("Profil tersimpan, tetapi foto gagal diunggah: Ukuran berkas maksimal 2 MB", second)
+        coVerify(exactly = 2) { api.uploadAvatar(any()) }
     }
 
     @Test

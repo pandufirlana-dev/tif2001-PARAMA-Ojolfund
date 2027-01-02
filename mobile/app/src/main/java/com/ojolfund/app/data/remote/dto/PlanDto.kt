@@ -50,7 +50,9 @@ data class BillDto(
     @SerializedName("due_date") val dueDate: String?,
     val paid: Boolean,
     @SerializedName("remaining_tenor") val remainingTenor: Int? = null,
-    @SerializedName("remind_days_before") val remindDaysBefore: Int = 3
+    @SerializedName("remind_days_before") val remindDaysBefore: Int = 3,
+    @SerializedName("days_until_due") val daysUntilDue: Int? = null,
+    @SerializedName("remind_now") val remindNow: Boolean = false
 )
 
 data class BillBody(

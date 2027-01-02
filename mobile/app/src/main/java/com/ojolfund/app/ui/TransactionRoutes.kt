@@ -72,7 +72,7 @@ fun TransactionFormRoute(ledgerVm: LedgerViewModel, editId: String?, onBack: () 
                     }
                 }
                 if (editId == null) {
-                    ledgerVm.create(draft.toInput(), receipt, onResult)
+                    ledgerVm.create(draft.toInput(), receipt, onResult = onResult)
                 } else {
                     ledgerVm.update(editId, draft.toInput(initial), receipt, onResult)
                 }

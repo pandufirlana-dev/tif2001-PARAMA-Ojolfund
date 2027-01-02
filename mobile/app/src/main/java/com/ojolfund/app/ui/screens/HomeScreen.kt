@@ -61,6 +61,7 @@ import com.ojolfund.app.data.greeting
 import com.ojolfund.app.data.repository.EmptyTransactionRepository
 import com.ojolfund.app.data.wibHour
 import com.ojolfund.app.ui.components.CountUpText
+import com.ojolfund.app.ui.components.EmptyCard
 import com.ojolfund.app.ui.components.ErrorState
 import com.ojolfund.app.ui.components.IconBox
 import com.ojolfund.app.ui.components.OjolCard
@@ -429,32 +430,46 @@ fun HomeScreen(
                         }
                     }
 
-                    OjolCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        padding = 0.dp
-                    ) {
-                        recentError?.let {
-                            ErrorState(message = it, onRetry = { ledgerVm.refreshRecent() })
-                        }
-                        if (transactions.isEmpty() && recentError == null) {
-                            Text(
-                                if (recentLoading) "Memuat transaksi..." else "Belum ada transaksi.",
-                                style = OjolText.BodyMd,
-                                color = OjolColors.TextVariant,
-                                modifier = Modifier.padding(16.dp)
-                            )
-                        }
-                        transactions.take(4).forEachIndexed { index, tx ->
-                            if (index > 0) {
-                                HorizontalDivider(color = OjolColors.Border)
+                    if (transactions.isEmpty() && recentError == null && !recentLoading) {
+                        EmptyCard(
+                            icon = Icons.Filled.TwoWheeler,
+                            title = "Siap Mulai Narik Hari Ini?",
+                            subtitle = "Belum ada catatan. Mulai shift atau catat order pertamamu.",
+                            primaryText = "Mulai Shift",
+                            primaryIcon = Icons.Filled.PlayArrow,
+                            onPrimary = onStartShift,
+                            secondaryText = "Catat Order",
+                            secondaryIcon = Icons.Filled.Add,
+                            onSecondary = onAddOrder
+                        )
+                    } else {
+                        OjolCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            padding = 0.dp
+                        ) {
+                            recentError?.let {
+                                ErrorState(message = it, onRetry = { ledgerVm.refreshRecent() })
                             }
-                            StaggerIn(index) {
-                                ActivityRow(
-                                    tx,
-                                    onClick = {
-                                        context.toast("${tx.tag}: ${tx.title}")
-                                    }
+                            if (transactions.isEmpty() && recentError == null) {
+                                Text(
+                                    "Memuat transaksi...",
+                                    style = OjolText.BodyMd,
+                                    color = OjolColors.TextVariant,
+                                    modifier = Modifier.padding(16.dp)
                                 )
+                            }
+                            transactions.take(4).forEachIndexed { index, tx ->
+                                if (index > 0) {
+                                    HorizontalDivider(color = OjolColors.Border)
+                                }
+                                StaggerIn(index) {
+                                    ActivityRow(
+                                        tx,
+                                        onClick = {
+                                            context.toast("${tx.tag}: ${tx.title}")
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
